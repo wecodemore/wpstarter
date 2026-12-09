@@ -296,7 +296,11 @@ class WordPressEnvBridge
         }
 
         self::$loadedVars = [];
-        $loadedVarNames = explode(',', (getenv('SYMFONY_DOTENV_VARS') ?: ''));
+        $loadedVarNamesStr = $_ENV['SYMFONY_DOTENV_VARS']
+            ?? $_SERVER['SYMFONY_DOTENV_VARS']
+            ?? null;
+        is_string($loadedVarNamesStr) or $loadedVarNamesStr = getenv('SYMFONY_DOTENV_VARS');
+        $loadedVarNames = explode(',', (is_string($loadedVarNamesStr) ? $loadedVarNamesStr : ''));
         foreach ($loadedVarNames as $loadedVarName) {
             $loadedVarSafeName = trim($loadedVarName);
             if (
@@ -545,20 +549,18 @@ class WordPressEnvBridge
         // Store the loaded vars keys in SYMFONY_DOTENV_VARS var so that self::loadedVars() on
         // the cached instance will work.
         if ($symfonyLoaded !== '') {
-            $content .= "putenv('SYMFONY_DOTENV_VARS={$symfonyLoaded}');\n\n";
+            $content .= $this->dumpEnvVar('SYMFONY_DOTENV_VARS', $symfonyLoaded) . "\n";
         }
 
         foreach (self::$cache as $key => list($value, $filtered)) {
-            $slashed = str_replace("'", "\'", $value);
+            $keyExported = var_export($key, true); // phpcs:ignore
             // For defined constants, dump the `define` with filtered value, if any.
             if (
                 in_array($key, $this->definedConstants, true)
                 || array_key_exists($key, self::WP_CONSTANTS)
             ) {
-                $define = ($value !== $filtered)
-                    ? var_export($filtered, true) // phpcs:ignore
-                    : "'{$slashed}'";
-                $content .= "define('{$key}', {$define});\n";
+                $define = var_export(($value !== $filtered) ? $filtered : $value, true); // phpcs:ignore
+                $content .= "define({$keyExported}, {$define});\n";
             }
 
             // For actual environment values, do noting.
@@ -568,9 +570,7 @@ class WordPressEnvBridge
             }
 
             // For env loaded from file, dump the variable definition.
-            $content .= "putenv('{$key}={$slashed}');\n";
-            $content .= "\$_ENV['{$key}'] = '{$slashed}';\n";
-            (strpos($key, 'HTTP_') !== 0) and $content .= "\$_SERVER['{$key}'] = '{$slashed}';\n\n";
+            $content .= $this->dumpEnvVar($key, $value) . "\n";
         }
 
         $content .= sprintf("return %s;\n", var_export(self::$cache, true)); // phpcs:ignore
@@ -662,6 +662,24 @@ class WordPressEnvBridge
         }
 
         return $symfonyLoaded;
+    }
+
+    /**
+     * @param string $name
+     * @param string $value
+     * @return string
+     */
+    private function dumpEnvVar(string $name, string $value): string
+    {
+        $nameExported = var_export($name, true); // phpcs:ignore
+        $valueExported = var_export($value, true); // phpcs:ignore
+        $code = sprintf("putenv(%s);\n", var_export("{$name}={$value}", true)); // phpcs:ignore
+        $code .= "\$_ENV[{$nameExported}] = {$valueExported};\n";
+        if (strpos($name, 'HTTP_') !== 0) {
+            $code .= "\$_SERVER[{$nameExported}] = {$valueExported};\n";
+        }
+
+        return $code;
     }
 
     /**

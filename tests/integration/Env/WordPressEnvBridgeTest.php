@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace WeCodeMore\WpStarter\Tests\Integration\Env;
 
 use org\bovigo\vfs\vfsStream;
+use Symfony\Component\Dotenv\Dotenv;
 use WeCodeMore\WpStarter\Env\WordPressEnvBridge;
 use WeCodeMore\WpStarter\Tests\TestCase;
 
@@ -323,6 +324,7 @@ class WordPressEnvBridgeTest extends TestCase
                 static::$cache = [];
                 static::$loadedVars = null;
                 putenv('SYMFONY_DOTENV_VARS');
+                unset($_ENV['SYMFONY_DOTENV_VARS'], $_SERVER['SYMFONY_DOTENV_VARS']);
             },
             $bridge,
             WordPressEnvBridge::class
@@ -665,6 +667,98 @@ class WordPressEnvBridgeTest extends TestCase
         static::assertSame('this_cant_be_mapped', $bridge->determineEnvType());
         static::assertTrue(defined('WP_ENVIRONMENT_TYPE'));
         static::assertSame('development', WP_ENVIRONMENT_TYPE);
+    }
+
+    /**
+     * When `putenv()` is not used (or `getenv()` can't see the vars), Symfony only stores loaded
+     * vars names in `$_ENV`/`$_SERVER`. Unfiltered loaded vars must still be dumped.
+     *
+     * @test
+     * @covers \WeCodeMore\WpStarter\Env\WordPressEnvBridge
+     */
+    public function testDumpCacheIncludesUnfilteredVarsWithoutPutenv(): void
+    {
+        $dir = vfsStream::setup('directory');
+        $cacheFile = $dir->url() . '/cached.env.php';
+
+        $bridge = new WordPressEnvBridge(new Dotenv());
+        $bridge->loadFile($this->fixturesPath() . '/example.env');
+
+        static::assertFalse(getenv('SYMFONY_DOTENV_VARS'));
+        static::assertContains('MY_BAD_VAR', WordPressEnvBridge::loadedVars());
+
+        $bridge->setupConstants();
+        static::assertTrue($bridge->dumpCached($cacheFile));
+
+        $cachedContent = (string) file_get_contents($cacheFile);
+        static::assertStringContainsString("putenv('MY_BAD_VAR=Bad!');", $cachedContent);
+        static::assertStringContainsString("\$_ENV['MY_BAD_VAR'] = 'Bad!';", $cachedContent);
+        static::assertStringContainsString("\$_SERVER['MY_BAD_VAR'] = 'Bad!';", $cachedContent);
+
+        $this->resetBridgeState();
+        foreach (['MY_BAD_VAR', 'SYMFONY_DOTENV_VARS'] as $name) {
+            putenv($name);
+            unset($_ENV[$name], $_SERVER[$name]);
+        }
+
+        $cachedBridge = WordPressEnvBridge::buildFromCacheDump($cacheFile);
+
+        static::assertTrue($cachedBridge->hasCachedValues());
+        static::assertContains('MY_BAD_VAR', WordPressEnvBridge::loadedVars());
+        static::assertSame('Bad!', $_ENV['MY_BAD_VAR'] ?? null);
+        static::assertSame('Bad!', $cachedBridge->read('MY_BAD_VAR'));
+    }
+
+    /**
+     * @test
+     * @covers \WeCodeMore\WpStarter\Env\WordPressEnvBridge
+     */
+    public function testDumpCacheEscapesValues(): void
+    {
+        $dir = vfsStream::setup('directory');
+        $cacheFile = $dir->url() . '/cached.env.php';
+
+        $bridge = new WordPressEnvBridge();
+        $bridge->loadFile($this->fixturesPath() . '/escaping.env');
+
+        $expectedVar = "it's in C:\\path\\";
+        $expectedConst = "C:\\temp\\";
+        static::assertSame($expectedVar, $bridge->read('MY_ESCAPED_VAR'));
+        static::assertSame($expectedConst, $bridge->read('WP_TEMP_DIR'));
+
+        static::assertTrue($bridge->dumpCached($cacheFile));
+
+        $this->resetBridgeState();
+        foreach (['MY_ESCAPED_VAR', 'WP_TEMP_DIR', 'SYMFONY_DOTENV_VARS'] as $name) {
+            putenv($name);
+            unset($_ENV[$name], $_SERVER[$name]);
+        }
+
+        $cachedBridge = WordPressEnvBridge::buildFromCacheDump($cacheFile);
+
+        static::assertTrue($cachedBridge->hasCachedValues());
+        static::assertSame($expectedVar, getenv('MY_ESCAPED_VAR'));
+        static::assertSame($expectedVar, $_ENV['MY_ESCAPED_VAR'] ?? null);
+        static::assertSame($expectedVar, $_SERVER['MY_ESCAPED_VAR'] ?? null);
+        static::assertSame($expectedVar, $cachedBridge->read('MY_ESCAPED_VAR'));
+        static::assertTrue(defined('WP_TEMP_DIR'));
+        static::assertSame($expectedConst, WP_TEMP_DIR);
+    }
+
+    /**
+     * @return void
+     */
+    private function resetBridgeState(): void
+    {
+        \Closure::bind(
+            /** @bound */
+            static function (): void {
+                WordPressEnvBridge::$cache = [];
+                WordPressEnvBridge::$loadedVars = null;
+            },
+            null,
+            WordPressEnvBridge::class
+        )();
     }
 
     /**
