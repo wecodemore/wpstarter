@@ -79,7 +79,7 @@ final class DropinStep implements FileCreationStepInterface
     {
         [$action, $source] = $this->determineActionAndSource();
 
-        if (($action === null) || ($source === null)) {
+        if ($action === null) {
             $this->io->writeErrorBlock("{$this->url} is not a valid URL nor a valid path.");
 
             return false;
@@ -98,9 +98,10 @@ final class DropinStep implements FileCreationStepInterface
     public function run(Config $config, Paths $paths): int
     {
         [$action, $source] = $this->actionAndSource;
-
-        $isDownload = $action === self::ACTION_DOWNLOAD;
-        if ((!$isDownload && ($action !== self::ACTION_COPY)) || ($source === null)) {
+        if (
+            ($source === null)
+            || !in_array($action, [self::ACTION_COPY, self::ACTION_DOWNLOAD], true)
+        ) {
             return self::NONE;
         }
 
@@ -111,7 +112,7 @@ final class DropinStep implements FileCreationStepInterface
             return self::NONE;
         }
 
-        return $isDownload
+        return ($action === self::ACTION_DOWNLOAD)
             ? $this->download($source, $destination)
             : $this->copy($source, $destination);
     }

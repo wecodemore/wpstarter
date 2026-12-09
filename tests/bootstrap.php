@@ -22,7 +22,7 @@ putenv('PACKAGE_PATH=' . $libDir);
 putenv('VENDOR_DIR=' . $vendorDir);
 putenv('TESTS_FIXTURES_PATH=' . "{$testsDir}/fixtures");
 
-error_reporting(E_ALL); // phpcs:ignore
+error_reporting(E_ALL & ~E_DEPRECATED); // phpcs:ignore
 
 if (!defined('PHPUNIT_COMPOSER_INSTALL')) {
     define('PHPUNIT_COMPOSER_INSTALL', $autoload);

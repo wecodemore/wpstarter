@@ -1,52 +1,57 @@
-name: PHP Coding Standards
+name: Code styles
 
 on:
     push:
         paths:
-            - '**workflows/php-cs.yml'
+            - '**/workflows/php-cs.yml'
             - '**.php'
-            -  '**phpcs.xml.dist'
-            - '**composer.json'
+            - 'composer.*'
+            - 'phpcs.*'
     pull_request:
         paths:
-            - '**workflows/php-cs.yml'
+            - '**/workflows/php-cs.yml'
             - '**.php'
-            - '**phpcs.xml.dist'
-            - '**composer.json'
+            - 'composer.*'
+            - 'phpcs.*'
     workflow_dispatch:
 
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
     cancel-in-progress: true
 
+permissions: { }
+
 jobs:
 
-    coding-styles:
+    code-styles:
+        name: "Check code styles"
         runs-on: ubuntu-latest
-        if: ${{ !contains(github.event.head_commit.message, 'skip cs') }}
+
+        permissions:
+            contents: read
 
         steps:
-            -   name: Checkout
-                uses: actions/checkout@v5
-
-            -   name: Setup PHP
-                uses: shivammathur/setup-php@v2
+            -   name: "Checkout code"
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
                 with:
-                    php-version: 8.1
-                    coverage: none
+                    persist-credentials: false
+
+            -   name: "Setup PHP"
+                uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+                with:
+                    php-version: 'latest'
+                    coverage: 'none'
                     tools: cs2pr
 
-            -   name: Adjust Composer dependencies
-                run: |
-                    composer remove --dev --no-update "*/*"
-                    composer require --dev --no-update "inpsyde/php-coding-standards:^2"
+            -   name: "Install dependencies"
+                uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
+                with:
+                    custom-cache-suffix: $(date -u "+%Y-%m")
 
-            -   name: Install dependencies
-                uses: ramsey/composer-install@v3
+            -   name: "Check code style"
+                id: phpcs
+                run: composer cs -- --report-full --report-checkstyle=./phpcs-report.xml
 
-            -   name: Check code styles
-                run: ./vendor/bin/phpcs -q ${{ ((github.event_name == 'pull_request') && '--report-checkstyle="phpcs-report.xml" ') || '' }}--report-full --runtime-set ignore_errors_on_exit 1 --runtime-set ignore_warnings_on_exit 1
-
-            -   name: Annotate code styles for PRs
-                if: ${{ github.event_name == 'pull_request' }}
-                run: cs2pr --graceful-warnings phpcs-report.xml
+            -   name: Show PHPCS failures in PR
+                if: ${{ always() && github.event_name == 'pull_request' && steps.phpcs.outcome == 'failure' }}
+                run: cs2pr ./phpcs-report.xml

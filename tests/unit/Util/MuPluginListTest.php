@@ -129,8 +129,8 @@ class MuPluginListTest extends TestCase
             'acme/mu-plugin_b-mu-plugin' => "{$muPluginsPath}/dir2/b-mu-plugin.php",
         ];
 
-        $muPluginsList = new MuPluginList($finder, $this->factoryPaths());
+        $muPluginsList = new MuPluginList($finder, $this->factoryPaths(), new ComposerFilesystem());
 
-        static::assertSame($expected, $muPluginsList->pluginsList());
+        static::assertSame($expected, $muPluginsList->pluginsList($this->factoryConfig()));
     }
 }

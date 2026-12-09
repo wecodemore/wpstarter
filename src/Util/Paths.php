@@ -110,7 +110,7 @@ final class Paths implements \ArrayAccess
             );
         }
 
-        return $this->to($this->paths[$pathName], $to); // @phpstan-ignore offsetAccess.notFound
+        return $this->to($this->paths[$pathName], $to);
     }
 
     /**
@@ -131,8 +131,8 @@ final class Paths implements \ArrayAccess
         }
 
         $subdir = $this->filesystem->findShortestPath(
-            $this->paths[self::ROOT], // @phpstan-ignore offsetAccess.notFound
-            $this->paths[$pathName] // @phpstan-ignore offsetAccess.notFound
+            $this->paths[self::ROOT],
+            $this->paths[$pathName]
         );
 
         $to = $this->to('', $to);
@@ -252,7 +252,7 @@ final class Paths implements \ArrayAccess
             );
         }
 
-        return $this->paths[$offset]; // @phpstan-ignore offsetAccess.notFound
+        return $this->paths[$offset];
     }
 
     /**

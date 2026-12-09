@@ -1,74 +1,69 @@
-name: PHP Tests
+name: Static tests
 
 on:
     push:
         paths:
-            - '**workflows/php-tests.yml'
+            - '**/workflows/php-tests.yml'
             - '**.php'
-            - '**templates/**'
-            - '**phpunit.xml.dist'
-            - '**composer.json'
+            - 'composer.*'
+            - 'phpunit.*'
     pull_request:
         paths:
-            - '**workflows/php-tests.yml'
+            - '**/workflows/php-tests.yml'
             - '**.php'
-            - '**templates/**'
-            - '**phpunit.xml.dist'
-            - '**composer.json'
+            - 'composer.*'
+            - 'phpunit.*'
     workflow_dispatch:
 
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
     cancel-in-progress: true
 
+permissions: { }
+
 jobs:
 
     unit-tests:
+        name: "Unit tests: PHP ${{ matrix.php }} + Composer ${{ matrix.composer }}"
         runs-on: ubuntu-latest
-        if: ${{ !contains(github.event.head_commit.message, 'skip tests') }}
-        env:
-            USE_COVERAGE: no
+
+        permissions:
+            contents: read
+
         strategy:
-            fail-fast: false
             matrix:
-                php-ver: [ '7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5' ]
-                composer-ver: [ '~2.10.0' ]
+                php: [ '7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6' ]
+                composer: [ '2.10', '2.11' ]
 
         steps:
-            -   name: Update "USE_COVERAGE" env var based on matrix
-                if: ${{ matrix.php-ver == '8.1' && matrix.composer-ver == '~2.10.0' }}
-                run: echo "USE_COVERAGE=yes" >> $GITHUB_ENV
-
-            -   name: Checkout
-                uses: actions/checkout@v5
-
-            -   name: Setup PHP
-                uses: shivammathur/setup-php@v2
+            -   name: "Checkout code"
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
                 with:
-                    php-version: ${{ matrix.php-ver }}
-                    ini-values: zend.assertions=1, error_reporting=E_ALL, display_errors=On
-                    coverage: ${{ ((env.USE_COVERAGE == 'yes') && 'xdebug') || 'none' }}
+                    persist-credentials: false
 
-            -   name: Adjust Composer dependencies
-                run:  |
-                    composer remove --dev --no-update "roave/security-advisories"
-                    composer remove --dev --no-update "inpsyde/php-coding-standards"
-                    composer remove --dev --no-update "phpstan/phpstan"
-                    composer remove --dev --no-update "phpstan/phpstan-strict-rules"
-                    composer require --dev --no-update "composer/composer:${{ matrix.composer-ver }}"
-
-            -   name: Install dependencies
-                uses: ramsey/composer-install@v3
-
-            -   name: Run tests
-                env:
-                    COMPOSER_AUTH: ''
-                    COMPOSER_HOME: ${{ runner.temp }}/composer-home-tests
-                run: ./vendor/bin/phpunit ${{ ((env.USE_COVERAGE == 'yes') && '--coverage-html=coverage-report') || '--no-coverage' }}
-
-            -   name: Upload coverage report
-                uses: actions/upload-artifact@v4
-                if: ${{ env.USE_COVERAGE == 'yes' }}
+            -   name: "Setup PHP for dependencies install"
+                uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
                 with:
-                    name: coverage-report
-                    path: coverage-report/
+                    php-version: ${{ matrix.php }}
+
+            -   name: "Update dependencies"
+                run: |
+                    composer remove composer/composer inpsyde/php-coding-standards phpstan/phpstan phpstan/phpstan-strict-rules --dev --no-interaction --no-update
+                    composer require composer/composer:"${{ matrix.composer }}.*" --dev --no-interaction --no-update
+
+            -   name: "Install dependencies"
+                uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
+                with:
+                    dependency-versions: highest
+                    custom-cache-suffix: $(date -u "+%Y-%m")
+
+            -   name: "Setup PHP for execution (no Composer)"
+                uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+                with:
+                    php-version: ${{ matrix.php }}
+                    ini-values: zend.assertions=1, error_reporting=-1, display_errors=On, display_startup_errors=On
+                    coverage: 'none'
+                    tools: 'none'
+
+            -   name: Run unit tests
+                run: php ./vendor/phpunit/phpunit/phpunit --no-coverage

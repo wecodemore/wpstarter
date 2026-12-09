@@ -1,13 +1,13 @@
-name: PHP Lint
+name: Lint PHP sources
 
 on:
     push:
         paths:
-            - '**workflows/php-lint.yml'
+            - '**/workflows/php-lint.yml'
             - '**.php'
     pull_request:
         paths:
-            - '**workflows/php-lint.yml'
+            - '**/workflows/php-lint.yml'
             - '**.php'
     workflow_dispatch:
 
@@ -15,25 +15,39 @@ concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
     cancel-in-progress: true
 
+permissions: { }
+
 jobs:
 
     lint:
+        name: "Lint: PHP ${{ matrix.php }}"
         runs-on: ubuntu-latest
-        if: ${{ !contains(github.event.head_commit.message, 'skip lint') }}
+
+        permissions:
+            contents: read
+
         strategy:
-            fail-fast: true
             matrix:
-                php-ver: [ '7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5' ]
+                php: [ '7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6' ]
+
         steps:
-            -   name: Checkout
-                uses: actions/checkout@v5
-
-            -   name: Setup PHP
-                uses: shivammathur/setup-php@v2
+            -   name: "Checkout code"
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
                 with:
-                    php-version: ${{ matrix.php-ver }}
-                    ini-values: zend.assertions=1, error_reporting=E_ALL, display_errors=On
-                    tools: parallel-lint
+                    persist-credentials: false
 
-            -   name: Check syntax error in sources
-                run: parallel-lint ./src/
+            -   name: "Setup PHP"
+                uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+                with:
+                    php-version: ${{ matrix.php }}
+                    ini-values: zend.assertions=1, error_reporting=-1, display_errors=On, display_startup_errors=On
+                    coverage: 'none'
+                    tools: parallel-lint, cs2pr
+
+            -   name: "Lint PHP source (push)"
+                if: ${{ github.event_name != 'pull_request' }}
+                run: parallel-lint ./src/ ./tests/ -e php --show-deprecated
+
+            -   name: "Lint PHP source (PR)"
+                if: ${{ github.event_name == 'pull_request' }}
+                run: parallel-lint ./src/ ./tests/ -e php --show-deprecated --checkstyle | cs2pr
