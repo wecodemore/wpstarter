@@ -746,6 +746,26 @@ class WordPressEnvBridgeTest extends TestCase
     }
 
     /**
+     * WordPress reads some settings via `getenv()` only when no constant is defined. Make sure they
+     * become constants so they work even when env vars are not loaded with `putenv()`.
+     *
+     * @test
+     * @covers \WeCodeMore\WpStarter\Env\WordPressEnvBridge
+     */
+    public function testSpeculativeLoadingSettingsAreDefinedAsConstants(): void
+    {
+        $_ENV['WP_SPECULATIVE_LOADING_DEFAULT_MODE'] = 'prerender';
+        $_ENV['WP_SPECULATIVE_LOADING_DEFAULT_EAGERNESS'] = 'moderate';
+
+        $bridge = new WordPressEnvBridge();
+        $bridge->setupConstants();
+
+        static::assertFalse(getenv('WP_SPECULATIVE_LOADING_DEFAULT_MODE'));
+        static::assertSame('prerender', WP_SPECULATIVE_LOADING_DEFAULT_MODE);
+        static::assertSame('moderate', WP_SPECULATIVE_LOADING_DEFAULT_EAGERNESS);
+    }
+
+    /**
      * @return void
      */
     private function resetBridgeState(): void
