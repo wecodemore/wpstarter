@@ -173,7 +173,7 @@ final class Filters
             throw new \Exception('Invalid scalar.');
         }
 
-        return addslashes((string) $value);
+        return (string) $value;
     }
 
     /**

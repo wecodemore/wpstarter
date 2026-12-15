@@ -723,13 +723,15 @@ class WordPressEnvBridgeTest extends TestCase
 
         $expectedVar = "it's in C:\\path\\";
         $expectedConst = "C:\\temp\\";
+        $expectedPassword = 'a\'b"c\\d<e>&f\\';
         static::assertSame($expectedVar, $bridge->read('MY_ESCAPED_VAR'));
         static::assertSame($expectedConst, $bridge->read('WP_TEMP_DIR'));
+        static::assertSame($expectedPassword, $bridge->read('DB_PASSWORD'));
 
         static::assertTrue($bridge->dumpCached($cacheFile));
 
         $this->resetBridgeState();
-        foreach (['MY_ESCAPED_VAR', 'WP_TEMP_DIR', 'SYMFONY_DOTENV_VARS'] as $name) {
+        foreach (['MY_ESCAPED_VAR', 'WP_TEMP_DIR', 'DB_PASSWORD', 'SYMFONY_DOTENV_VARS'] as $name) {
             putenv($name);
             unset($_ENV[$name], $_SERVER[$name]);
         }
@@ -743,6 +745,8 @@ class WordPressEnvBridgeTest extends TestCase
         static::assertSame($expectedVar, $cachedBridge->read('MY_ESCAPED_VAR'));
         static::assertTrue(defined('WP_TEMP_DIR'));
         static::assertSame($expectedConst, WP_TEMP_DIR);
+        static::assertTrue(defined('DB_PASSWORD'));
+        static::assertSame($expectedPassword, DB_PASSWORD);
     }
 
     /**
