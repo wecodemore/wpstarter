@@ -47,7 +47,9 @@ jobs:
                     php-version: ${{ matrix.php }}
 
             -   name: "Update dependencies"
+                # Ignore advisories on composer for tests. We support at least last to minor versions of Composer
                 run: |
+                    composer config policy.advisories.ignore "composer/composer"
                     composer remove composer/composer inpsyde/php-coding-standards phpunit/phpunit mockery/mockery mikey179/vfsstream --dev --no-interaction --no-update
                     composer require composer/composer:"${{ matrix.composer }}.*" --dev --no-interaction --no-update
 
