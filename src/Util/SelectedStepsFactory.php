@@ -25,55 +25,21 @@ class SelectedStepsFactory
     public const SKIP_CUSTOM_STEPS = 2;
     public const IGNORE_SKIP_STEPS_CONFIG = 4;
 
-    /**
-     * @var bool
-     */
-    private $commandMode;
+    private readonly bool $commandMode;
+    private readonly bool $listMode;
+    private readonly bool $optOutMode;
+    private readonly bool $skipCustomSteps;
+    private readonly bool $ignoreSkipConfig;
 
-    /**
-     * @var bool
-     */
-    private $listMode;
+    /** @var list<string> */
+    private readonly array $commandStepNames;
 
-    /**
-     * @var bool
-     */
-    private $optOutMode;
+    private int $inputErrors = 0;
+    private int $configErrors = 0;
+    private bool $emptyOptOutInput = false;
 
-    /**
-     * @var bool
-     */
-    private $skipCustomSteps;
-
-    /**
-     * @var bool
-     */
-    private $ignoreSkipConfig;
-
-    /**
-     * @var array<string>
-     */
-    private $commandStepNames;
-
-    /**
-     * @var int
-     */
-    private $inputErrors = 0;
-
-    /**
-     * @var int
-     */
-    private $configErrors = 0;
-
-    /**
-     * @var bool
-     */
-    private $emptyOptOutInput = false;
-
-    /**
-     * @var int
-     */
-    private $maybeWantIgnoreConfig = 0;
+    /** @var list<string> */
+    private array $configErrorDetails = [];
 
     /**
      * @return SelectedStepsFactory
@@ -97,12 +63,16 @@ class SelectedStepsFactory
         $altNames = [];
         $noSpecial = preg_replace('/[^a-zA-Z0-9]/', '', $alias) ?? '';
         $noSpecialValid = ($noSpecial !== '') && ($noSpecial !== $alias);
-        $noSpecialValid and $altNames[] = $noSpecial;
-        if (strpos($alias, 'build') === 0) {
+        if ($noSpecialValid) {
+            $altNames[] = $noSpecial;
+        }
+        if (str_starts_with($alias, 'build')) {
             $noBuild = preg_replace('/^[^a-zA-Z0-9]+/', '', substr($alias, 5)) ?? '';
             $altNames[] = $noBuild;
             $noBuildNoSpecial = $noSpecialValid ? substr($noSpecial, 5) : '';
-            ($noBuildNoSpecial !== '') and $altNames[] = $noBuildNoSpecial;
+            if ($noBuildNoSpecial !== '') {
+                $altNames[] = $noBuildNoSpecial;
+            }
         }
 
         foreach ($altNames as $altName) {
@@ -122,16 +92,26 @@ class SelectedStepsFactory
     {
         $this->commandMode = $this->checkFlag($flags, self::MODE_COMMAND);
         $this->listMode = $this->checkFlag($flags, self::MODE_LIST);
-        $this->commandStepNames = ($this->listMode || $this->commandMode) ? $stepNames : [];
+        $this->commandStepNames = ($this->listMode || $this->commandMode)
+            ? array_values($stepNames)
+            : [];
 
         $this->optOutMode = ($this->commandMode || $this->listMode)
             && $this->checkFlag($flags, self::MODE_OPT_OUT);
 
-        $this->skipCustomSteps = ($this->commandMode || $this->listMode)
+        // In opt-in mode, explicitly listed steps always run: `--skip-custom` is ignored and
+        // `--ignore-skip-config` is assumed.
+        $optInMode = $this->isSelectedCommandMode();
+
+        $this->skipCustomSteps = !$optInMode
+            && ($this->commandMode || $this->listMode)
             && $this->checkFlag($flags, self::SKIP_CUSTOM_STEPS);
 
-        $this->ignoreSkipConfig = ($this->commandMode || $this->listMode)
-            && $this->checkFlag($flags, self::IGNORE_SKIP_STEPS_CONFIG);
+        $this->ignoreSkipConfig = $optInMode
+            || (
+                ($this->commandMode || $this->listMode)
+                && $this->checkFlag($flags, self::IGNORE_SKIP_STEPS_CONFIG)
+            );
     }
 
     /**
@@ -139,7 +119,7 @@ class SelectedStepsFactory
      */
     public function isSelectedCommandMode(): bool
     {
-        return $this->commandStepNames && !$this->optOutMode;
+        return ($this->commandStepNames !== []) && !$this->optOutMode;
     }
 
     /**
@@ -167,8 +147,8 @@ class SelectedStepsFactory
     {
         $this->inputErrors = 0;
         $this->configErrors = 0;
+        $this->configErrorDetails = [];
         $this->emptyOptOutInput = false;
-        $this->maybeWantIgnoreConfig = 0;
 
         $io = $locator->io();
         $config = $locator->config();
@@ -180,7 +160,7 @@ class SelectedStepsFactory
             return [];
         }
 
-        if (!$availableSteps) {
+        if ($availableSteps === []) {
             return [];
         }
 
@@ -232,45 +212,39 @@ class SelectedStepsFactory
         /** @var array<string, string> $commandSteps */
         $commandSteps = $config->get(Config::COMMAND_STEPS)->unwrapOrFallback([]);
 
-        $targetSteps = ($this->skipCustomSteps || !$customSteps)
+        $targetSteps = ($this->skipCustomSteps || ($customSteps === []))
             ? $defaultSteps
             : array_merge($defaultSteps, $customSteps);
 
-        if ($commandSteps && ($this->isListMode() || $this->isSelectedCommandMode())) {
+        if (($commandSteps !== []) && ($this->isListMode() || $this->isSelectedCommandMode())) {
             $targetSteps = array_merge($targetSteps, $commandSteps);
         }
 
         $targetSteps = $this->filterOutSkippedSteps($config, $targetSteps, $io);
-        $availableStepClassesMap = $this->filterOutInvalidSteps($targetSteps);
 
-        return $availableStepClassesMap;
+        return $this->filterOutInvalidSteps($targetSteps);
     }
 
     /**
-     * @param array $allSteps
+     * @param array<mixed> $allSteps
      * @return array<string, class-string<Step>>
      */
     private function filterOutInvalidSteps(array $allSteps): array
     {
-        $errors = 0;
-
         /** @var array<string, class-string<Step>> $stepClassesMap */
-        $stepClassesMap = array_filter(
-            $allSteps,
-            static function (string $step) use (&$errors): bool {
-                if (!is_a($step, Step::class, true)) {
-                    /** @psalm-suppress MixedOperand */
-                    $errors++;
-
-                    return false;
-                }
-
-                return true;
+        $stepClassesMap = [];
+        foreach ($allSteps as $name => $step) {
+            if (is_string($step) && !is_numeric($name) && is_a($step, Step::class, true)) {
+                $stepClassesMap[$name] = $step;
+                continue;
             }
-        );
 
-        /** @psalm-suppress MixedOperand */
-        $this->configErrors += $errors;
+            $this->configErrors++;
+            $this->configErrorDetails[] = is_string($step)
+                ? "Step '{$name}': '{$step}' is not an autoloadable class implementing "
+                    . Step::class . '.'
+                : "Step '{$name}': the step class must be a string.";
+        }
 
         return $stepClassesMap;
     }
@@ -280,15 +254,18 @@ class SelectedStepsFactory
      * @param array<string, string> $allAvailableStepNameToClassMap
      * @param Io $io
      * @return array<string, string>
+     *
+     * phpcs:disable SlevomatCodingStandard.Complexity.Cognitive
      */
     private function filterOutSkippedSteps(
         Config $config,
         array $allAvailableStepNameToClassMap,
         Io $io
     ): array {
+        // phpcs:enable SlevomatCodingStandard.Complexity.Cognitive
 
         // In opt-out mode, steps to opt-out are required
-        if ($this->optOutMode && !$this->commandStepNames) {
+        if ($this->optOutMode && ($this->commandStepNames === [])) {
             $this->emptyOptOutInput = true;
 
             return [];
@@ -300,34 +277,28 @@ class SelectedStepsFactory
             ? []
             : $config->get(Config::SKIP_STEPS)->unwrapOrFallback([]);
 
-        if (!$skipNamesByInput && !$skipNamesByConfig) {
+        if (($skipNamesByInput === []) && ($skipNamesByConfig === [])) {
             return $allAvailableStepNameToClassMap;
         }
 
         $filtered = [];
         $skippedByInput = 0;
         $skippedByConfig = 0;
-        $commandStepNames = $this->commandStepNames;
         foreach ($allAvailableStepNameToClassMap as $name => $class) {
             $skipped = false;
             // In explicitly skipped, let's skip it
-            if (($skipNamesByInput && in_array($name, $skipNamesByInput, true))) {
+            if (in_array($name, $skipNamesByInput, true)) {
                 $skippedByInput++;
                 $skipped = true;
             }
 
             // In other cases, let's skip what in skip config (unless ignore-skip config is set)
-            if ($skipNamesByConfig && in_array($name, $skipNamesByConfig, true)) {
+            if (in_array($name, $skipNamesByConfig, true)) {
                 $skippedByConfig++;
                 $skipped = true;
-                ($this->commandMode || $this->listMode) or $io->writeIfVerbose(
-                    "- Step '{$name}' will be skipped: disabled in config."
-                );
-
-                // If config say to skip something that was passed explicitly, we have to remove it
-                // otherwise we will later try to build it.
-                $skippingCommandStep = in_array($name, $commandStepNames, true);
-                $skippingCommandStep and $commandStepNames = array_diff($commandStepNames, [$name]);
+                if (!$this->commandMode && !$this->listMode) {
+                    $io->writeIfVerbose("- Step '{$name}' will be skipped: disabled in config.");
+                }
             }
 
             if ($skipped) {
@@ -339,14 +310,6 @@ class SelectedStepsFactory
 
         $this->inputErrors += count($skipNamesByInput) - $skippedByInput;
         $this->configErrors += count($skipNamesByConfig) - $skippedByConfig;
-
-        // If ignoring passed steps because of config, warn user to maybe use ignore config flag
-        $countOldCommandStepNames = count($this->commandStepNames);
-        $countNewCommandStepNames = count($commandStepNames);
-        if ($countOldCommandStepNames !== $countNewCommandStepNames) {
-            $this->commandStepNames = $commandStepNames;
-            $this->maybeWantIgnoreConfig = $countOldCommandStepNames - $countNewCommandStepNames;
-        }
 
         return $filtered;
     }
@@ -368,12 +331,12 @@ class SelectedStepsFactory
 
         foreach ($this->commandStepNames as $name) {
             [$stepName, $stepClass] = $this->findStepName($name, $availableStepNameToClassMap, $io);
-            if (($stepName !== null) && ($stepClass !== null)) {
+            if ($stepName !== null) {
                 $validCommandStepNamesToClasses[$stepName] = $stepClass;
                 continue;
             }
 
-            $this->inputErrors ++;
+            $this->inputErrors++;
         }
 
         return $validCommandStepNamesToClasses;
@@ -388,7 +351,7 @@ class SelectedStepsFactory
     private function findStepName(string $name, array $availableStepsMap, Io $io): array
     {
         $stepName = static::findStepNameByAlias($name, array_keys($availableStepsMap));
-        if ($stepName) {
+        if (($stepName ?? '') !== '') {
             if ($stepName !== $name) {
                 $comment = "Step name '{$name}' is deprecated, please use '{$stepName}'.";
                 $io->writeCommentIfVerbose($comment);
@@ -415,12 +378,17 @@ class SelectedStepsFactory
                 $step = new $stepClass($locator, $composer);
             } catch (\Throwable $throwable) {
                 $this->configErrors++;
+                $this->configErrorDetails[] = "Step '{$stepName}': could not instantiate "
+                    . "'{$stepClass}': " . $throwable->getMessage();
                 continue;
             }
 
-            if ($step->name() !== $stepName) {
+            $actualName = $step->name();
+            if ($actualName !== $stepName) {
                 $this->configErrors++;
-
+                $this->configErrorDetails[] = "Step '{$stepName}': the name() method of "
+                    . "'{$stepClass}' returns '{$actualName}', which must be used as the step "
+                    . "name (the key) in the steps configuration.";
                 continue;
             }
 
@@ -452,19 +420,24 @@ class SelectedStepsFactory
             $io->write("<info>{$name}</info>{$suffix}");
             $ref = new \ReflectionClass($class);
             $desc = "The '{$name}' step command.";
-            if (preg_match('~/\*\*\s*(?:\*\s*)?([^\*]+)~', $ref->getDocComment() ?: '', $matches)) {
+            $doc = $ref->getDocComment() ?: '';
+            if (preg_match('~/\*\*\s*(?:\*\s*)?([^\*]+)~', $doc, $matches) === 1) {
                 $desc = trim(rtrim($matches[1], '\\*'));
             }
             $io->write($desc);
             $io->write('');
         }
-        if ($commandSteps) {
+        if ($commandSteps !== []) {
             $io->write('<comment>* Command only</comment>');
             $io->write('');
         }
 
-        $this->lastError();
         $this->printExclusionInList($io, $config);
+
+        $error = $this->lastError();
+        if ($error !== '') {
+            $io->writeError("\n{$error}\n");
+        }
     }
 
     /**
@@ -474,25 +447,27 @@ class SelectedStepsFactory
      */
     private function printExclusionInList(Io $io, Config $config): void
     {
-        $skipByInput = $this->optOutMode ? $this->commandStepNames : null;
-        /** @var null|array $skipByConfig */
+        $skipByInput = $this->optOutMode ? $this->commandStepNames : [];
+        /** @var array<string> $skipByConfig */
         $skipByConfig = $this->ignoreSkipConfig
-            ? null
+            ? []
             : $config->get(Config::SKIP_STEPS)->unwrapOrFallback([]);
-        if (!$skipByInput && !$skipByConfig) {
+        if (($skipByInput === []) && ($skipByConfig === [])) {
             return;
         }
 
         $message = 'Please note %d step%s not included because %s';
         $args = [];
-        if ($skipByConfig) {
+        if ($skipByConfig !== []) {
             $count = count($skipByConfig);
             $args[] = $count;
             $args[] = ($count === 1) ? ' is' : 's are';
             $args[] = "excluded in project's composer.json";
         }
-        if ($skipByInput) {
-            $skipByConfig and $message .= ', moreover %d step%s not included because %s';
+        if ($skipByInput !== []) {
+            if ($skipByConfig !== []) {
+                $message .= ', moreover %d step%s not included because %s';
+            }
             $count = count($skipByInput);
             $args[] = $count;
             $args[] = ($count === 1) ? ' is' : 's are';
@@ -506,28 +481,22 @@ class SelectedStepsFactory
      * @param bool $fatal
      * @return string
      *
-     * phpcs:disable Generic.Metrics.CyclomaticComplexity
+     * phpcs:disable SlevomatCodingStandard.Complexity.Cognitive
      */
     private function lastErrorMessage(bool $fatal): string
     {
-        // phpcs:enable Generic.Metrics.CyclomaticComplexity
-        if ($this->maybeWantIgnoreConfig) {
-            $error = ($this->inputErrors > 1)
-                ? "{$this->inputErrors} of the given step names have been ignored"
-                : 'One given step name has been ignored';
-
-            $error .= ' because ignored via configuration in JSON file.';
-
-            return "{$error}. You might want to use '--ignore-skip-config' flag to avoid that.";
-        }
-
-        if (!$this->inputErrors && !$this->configErrors && !$this->emptyOptOutInput) {
+        // phpcs:enable SlevomatCodingStandard.Complexity.Cognitive
+        if (
+            ($this->inputErrors === 0)
+            && ($this->configErrors === 0)
+            && !$this->emptyOptOutInput
+        ) {
             return '';
         }
 
         $message = $fatal ? 'No valid step to run found.' : '';
 
-        if ($this->inputErrors) {
+        if ($this->inputErrors > 0) {
             $error = ($this->inputErrors > 1)
                 ? "Command input contains {$this->inputErrors} invalid steps names"
                 : 'Command input contains one invalid step name';
@@ -544,20 +513,23 @@ class SelectedStepsFactory
             return "{$message}\nCommand input was expecting one or more step names.";
         }
 
-        if ($this->configErrors) {
-            $also = $this->inputErrors ? 'also ' : '';
-            $error = $this->configErrors > 1
+        if ($this->configErrors > 0) {
+            $also = ($this->inputErrors > 0) ? 'also ' : '';
+            $error = ($this->configErrors > 1)
                 ? "Configuration {$also}contains {$this->configErrors} invalid steps settings"
                 : "Configuration {$also}contains one invalid step setting";
 
             if (!$fatal) {
-                $error .= $this->configErrors > 1
+                $error .= ($this->configErrors > 1)
                     ? ', they will be ignored'
                     : ' and it will be ignored';
-                $error .= $also ? ' as well.' : '.';
+                $error .= ($also !== '') ? ' as well.' : '.';
             }
 
             $message .= $fatal ? "\n{$error}." : "\n{$error}";
+            foreach ($this->configErrorDetails as $detail) {
+                $message .= "\n- {$detail}";
+            }
         }
 
         return trim($message);

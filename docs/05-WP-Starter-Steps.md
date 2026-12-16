@@ -322,17 +322,17 @@ The only setting that affects this step is `wordpress-install-dir`, specific to 
 
 ## Add, replace or remove steps to run
 
-By default, WP Starter will run all the steps, even if some of them are skipped during runtime because conditions to run them are not met, for example the dropins step will not run if there are no dropins to install.
+By default, WP Starter runs all the steps, even if some of them are skipped at runtime because the conditions to run them are not met. For example, the dropins step will not run if there are no dropins to install.
 
-WP Starter allows to customize which step has to be run in different ways:
+WP Starter allows customizing which steps run in different ways:
 
-- by naming steps that should completely be skipped
+- by naming steps that should be skipped entirely
 - by adding new custom steps
 - by replacing some default steps with custom ones
 
 ### Skipping steps
 
-To skip some steps it is necessary to set the configuration `skip-steps` to an array of **step names** to be skipped, for example:
+To skip some steps, set the `skip-steps` configuration to an array of **step names** to be skipped, for example:
 
 ```json
 {
@@ -357,11 +357,17 @@ It must be a map of unique step names to step classes, for example:
 }
 ```
 
-For how to actually develop the step class please refer to [*"Custom Steps Development"* chapter](07-Custom-Steps-Development.md).
+Each step name must match what the step class `name()` method returns; otherwise, the step is not run and WP Starter prints an error.
+
+The setting can also be a list of step classes (without names). In that case, the name of each step is the class name without namespace (e.g., `"StepClassNameOne"`), so that only works for steps whose `name()` method returns exactly that.
+
+For how to actually develop the step class, please refer to the [*"Custom Steps Development"* chapter](07-Custom-Steps-Development.md).
+
+Note: the word `config` is reserved, and cannot be used as step name.
 
 ### Replacing default steps
 
-Replace an existing default step is not different from adding a custom step where the step name matches the name of the default step.
+Replacing an existing default step is no different from adding a custom step whose name matches the name of the default step.
 
 For example:
 
