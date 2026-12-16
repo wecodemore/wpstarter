@@ -48,8 +48,8 @@ A standard `composer.json` file that requires both a WordPress core package and 
 {
     "name": "some-author/some-project",
     "require": {
-        "roots/wordpress": ">=6.1",
-        "wecodemore/wpstarter": "^3"
+        "roots/wordpress": ">=7.1",
+        "wecodemore/wpstarter": "^4"
     }
 }
 ```
@@ -64,8 +64,8 @@ Of course, this is the bare minimum. WP Starter is quite powerful and flexible a
 
 ## Requirements
 
-- PHP 7.1+
-- Composer
+- PHP 8.2+
+- Composer 2.10+
 
 
 ------

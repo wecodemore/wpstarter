@@ -26,21 +26,8 @@ WP Starter is the easiest and fastest way to bootstrap WordPress sites entirely 
 
 # System Requirements
 
- - PHP 7.1+
- - [Composer](https://getcomposer.org/) >= 1.10
-
-
-### Composer - PHP Support Table
-
-| Composer ↓ / PHP → | 7.1  | 7.2  | 7.3  | 7.4  | 8.0  | 8.1  | 8.2  |
-| :----------------: | :--: | :--: | :--: | :--: | :--: | :--: | :--: |
-|        1.10        |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  -   |  -   |
-|        2.0         |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  -   |  -   |
-|        2.1         |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  -   |
-|        2.2         |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |
-|        2.3         |  -   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |
-|        2.4         |  -   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |
-|        2.5         |  -   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |
+ - PHP 8.2+
+ - [Composer](https://getcomposer.org/) 2.10+
 
 # License
 
@@ -49,7 +36,7 @@ MIT. See [LICENSE](https://github.com/wecodemore/wpstarter/blob/dev/LICENSE) fil
 
 # Dependencies
 
- - [Symfony Dotenv](https://symfony.com/doc/3.4/components/dotenv.html)
+ - [Symfony Dotenv](https://symfony.com/doc/7.4/components/dotenv.html)
 
 
 # Contributing

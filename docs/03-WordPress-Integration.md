@@ -43,7 +43,7 @@ For example, an alternative way could be to use Composer [repositories](https://
     }
   ],
   "require": {
-    "wecodemore/wpstarter": "^3",
+    "wecodemore/wpstarter": "^4",
     "wordpress/wordpress": "6.1.1"
   }
 }

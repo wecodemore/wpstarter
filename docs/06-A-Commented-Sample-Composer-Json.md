@@ -25,9 +25,9 @@ The sample `composer.json` below is not very different from what can be used in 
     "minimum-stability": "dev",
     "prefer-stable": true,
     "require": {
-        "php": ">= 7.4 < 8.3",
+        "php": ">=8.2",
         "composer/installers": "^2.2",
-        "wecodemore/wpstarter": "^3",
+        "wecodemore/wpstarter": "^4",
         "roots/wordpress": "~6.1.1",
         "inpsyde/wonolog": "^2",
         "wpackagist-theme/twentytwentythree": "1.0.*",

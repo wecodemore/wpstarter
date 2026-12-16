@@ -164,7 +164,7 @@ For example, a package with a `composer.json` like this:
     "name": "my-company/my-wpstarter-extension",
     "type": "wpstarter-extension",
     "require": {
-        "wecodemore/wpstarter": "^3"
+        "wecodemore/wpstarter": "^4"
     },
     "extra": {
         "wpstarter-autoload": {
