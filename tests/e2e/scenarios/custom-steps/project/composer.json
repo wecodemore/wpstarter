@@ -1,0 +1,42 @@
+{
+    "name": "wpstarter-e2e/custom-steps",
+    "description": "WP Starter e2e tets, scenario 3.",
+    "type": "project",
+    "license": "MIT",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "/wpstarter",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "wecodemore/wpstarter": "4.x-dev"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "packages/*",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "require": {
+        "roots/wordpress": "*",
+        "wecodemore/wpstarter": "4.x-dev",
+        "wpstarter-e2e/extension": "*@dev"
+    },
+    "config": {
+        "allow-plugins": {
+            "composer/installers": true,
+            "roots/wordpress-core-installer": true,
+            "wecodemore/wpstarter": true
+        }
+    },
+    "extra": {
+        "wordpress-install-dir": "web/wp",
+        "wordpress-content-dir": "web/wp-content",
+        "wpstarter": "config/wpstarter.json"
+    }
+}

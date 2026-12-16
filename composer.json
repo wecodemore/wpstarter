@@ -82,6 +82,11 @@
         "test:unit": "@php ./vendor/phpunit/phpunit/phpunit --testsuite=unit --no-coverage",
         "test:unit:coverage": "@php ./vendor/phpunit/phpunit/phpunit --testsuite=unit",
         "test:integration": "@php ./vendor/phpunit/phpunit/phpunit --testsuite=integration --no-coverage",
+        "test:e2e": [
+            "Composer\\Config::disableProcessTimeout",
+            "docker compose -f tests/e2e/docker/docker-compose.yml run --rm --build phpunit --order-by=random --colors=always"
+        ],
+        "test:e2e:stop": "docker compose -f tests/e2e/docker/docker-compose.yml down",
         "qa": [
             "@cs",
             "@sa",

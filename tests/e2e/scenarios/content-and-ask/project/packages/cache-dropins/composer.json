@@ -1,0 +1,9 @@
+{
+    "name": "wpstarter-e2e/cache-dropins",
+    "description": "Dropin package: only files named as WordPress dropins must be published.",
+    "type": "wordpress-dropin",
+    "license": "MIT",
+    "require": {
+        "composer/installers": "^2"
+    }
+}

@@ -1,0 +1,19 @@
+{
+    "name": "wpstarter-e2e/extension",
+    "description": "A WP Starter extension: its classes and files are autoloaded only when WP Starter runs.",
+    "type": "wpstarter-extension",
+    "license": "MIT",
+    "require": {
+        "wecodemore/wpstarter": "^4"
+    },
+    "extra": {
+        "wpstarter-autoload": {
+            "psr-4": {
+                "WpStarterEndToEnd\\Extension\\": "src/"
+            },
+            "files": [
+                "helpers.php"
+            ]
+        }
+    }
+}

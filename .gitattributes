@@ -7,3 +7,6 @@
 /phpstan.neon.dist export-ignore
 /phpunit.xml.dist export-ignore
 /README.md export-ignore
+/tests/e2e/**/*.env text eol=lf
+/tests/e2e/**/.env* text eol=lf
+/tests/e2e/**/*.env.* text eol=lf

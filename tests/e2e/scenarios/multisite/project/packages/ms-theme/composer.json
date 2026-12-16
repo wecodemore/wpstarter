@@ -1,0 +1,12 @@
+{
+    "name": "wpstarter-e2e/ms-theme",
+    "description": "Theme used by every site, via WP_DEFAULT_THEME.",
+    "type": "wordpress-theme",
+    "license": "MIT",
+    "require": {
+        "composer/installers": "^2"
+    },
+    "extra": {
+        "installer-name": "e2e-ms-theme"
+    }
+}

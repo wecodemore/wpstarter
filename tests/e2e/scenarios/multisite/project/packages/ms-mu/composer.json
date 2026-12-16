@@ -1,0 +1,9 @@
+{
+    "name": "wpstarter-e2e/ms-mu",
+    "description": "MU plugin loaded on every site of the network.",
+    "type": "wordpress-muplugin",
+    "license": "MIT",
+    "require": {
+        "composer/installers": "^2"
+    }
+}

@@ -1,0 +1,9 @@
+# e2e: hand-written .gitignore, that deliberately does not ignore wp-cli.yml
+/vendor/
+/wp/
+/wp-content/
+/.env
+/wp-config.php
+/index.php
+/e2e-log/
+/.e2e-*

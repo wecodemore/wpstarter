@@ -1,0 +1,9 @@
+{
+    "name": "wpstarter-e2e/mu-single",
+    "description": "MU plugin package with a single PHP file and no plugin header: loaded anyway.",
+    "type": "wordpress-muplugin",
+    "license": "MIT",
+    "require": {
+        "composer/installers": "^2"
+    }
+}

@@ -1,0 +1,34 @@
+{
+    "autoload": "overridden-by-root-wpstarter-json.php",
+    "skip-steps": ["wpcliconfig"],
+    "db-check": false,
+    "custom-steps": {
+        "e2e-htaccess": "WpStarterEndToEnd\\CustomSteps\\HtaccessStep",
+        "e2e-section-editor": "WpStarterEndToEnd\\CustomSteps\\SectionEditorStep",
+        "index": "WpStarterEndToEnd\\CustomSteps\\IndexStep",
+        "e2e-not-allowed": "WpStarterEndToEnd\\CustomSteps\\NotAllowedStep",
+        "e2e-skipped": "WpStarterEndToEnd\\CustomSteps\\SkippedStep",
+        "e2e-halted": "WpStarterEndToEnd\\CustomSteps\\HaltedStep",
+        "e2e-extension": "WpStarterEndToEnd\\Extension\\ExtensionStep"
+    },
+    "command-steps": {
+        "e2e-command-only": "WpStarterEndToEnd\\CustomSteps\\CommandOnlyStep"
+    },
+    "scripts": {
+        "pre-wpstarter": "WpStarterEndToEnd\\CustomSteps\\Scripts::preWpStarter",
+        "post-wpstarter": "WpStarterEndToEnd\\Extension\\afterWpStarter",
+        "pre-wpconfig": "WpStarterEndToEnd\\CustomSteps\\Scripts::pre",
+        "post-wpconfig": "WpStarterEndToEnd\\CustomSteps\\Scripts::post",
+        "pre-e2e-halted": [
+            "WpStarterEndToEnd\\CustomSteps\\Scripts::haltStep",
+            "WpStarterEndToEnd\\CustomSteps\\Scripts::pre"
+        ],
+        "pre-e2e-htaccess": [
+            "WpStarterEndToEnd\\CustomSteps\\Scripts::stopPropagation",
+            "WpStarterEndToEnd\\CustomSteps\\Scripts::pre"
+        ],
+        "post-e2e-htaccess": "WpStarterEndToEnd\\CustomSteps\\Scripts::post",
+        "pre-e2e-not-allowed": "WpStarterEndToEnd\\CustomSteps\\Scripts::pre",
+        "post-build-wpcliconfig": "WpStarterEndToEnd\\CustomSteps\\Scripts::post"
+    }
+}

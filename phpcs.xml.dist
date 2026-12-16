@@ -32,6 +32,7 @@
                 <element key="tests/src" value="WeCodeMore\WpStarter\Tests"/>
                 <element key="tests/unit" value="WeCodeMore\WpStarter\Tests\Unit"/>
                 <element key="tests/integration" value="WeCodeMore\WpStarter\Tests\Integration"/>
+                <element key="tests/e2e/cases" value="WeCodeMore\WpStarter\Tests\EndToEnd"/>
             </property>
         </properties>
     </rule>
@@ -39,6 +40,7 @@
     <exclude-pattern>*/vendor/*</exclude-pattern>
 
     <file>./src</file>
+    <file>./tests/e2e/cases</file>
     <file>./tests/integration</file>
     <file>./tests/src</file>
     <file>./tests/unit</file>

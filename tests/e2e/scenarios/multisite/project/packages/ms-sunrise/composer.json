@@ -1,0 +1,9 @@
+{
+    "name": "wpstarter-e2e/ms-sunrise",
+    "description": "Dropin package with sunrise.php, loaded by multisite when SUNRISE is defined.",
+    "type": "wordpress-dropin",
+    "license": "MIT",
+    "require": {
+        "composer/installers": "^2"
+    }
+}
