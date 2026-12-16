@@ -12,11 +12,14 @@ declare(strict_types=1);
 namespace WeCodeMore\WpStarter\Step;
 
 use WeCodeMore\WpStarter\Config\Config;
+use WeCodeMore\WpStarter\Io\Io;
 use WeCodeMore\WpStarter\Io\Question;
 use WeCodeMore\WpStarter\Util\Filesystem;
 use WeCodeMore\WpStarter\Util\Locator;
 use WeCodeMore\WpStarter\Util\OverwriteHelper;
+use WeCodeMore\WpStarter\Util\PackageFinder;
 use WeCodeMore\WpStarter\Util\Paths;
+use WeCodeMore\WpStarter\Util\UrlDownloader;
 
 /**
  * Step to process dropins.
@@ -45,45 +48,14 @@ final class DropinsStep implements ConditionalStep
         'blog-suspended.php',
     ];
 
-    /**
-     * @var \WeCodeMore\WpStarter\Io\Io
-     */
-    private $io;
-
-    /**
-     * @var \WeCodeMore\WpStarter\Util\PackageFinder
-     */
-    private $packageFinder;
-
-    /**
-     * @var \WeCodeMore\WpStarter\Util\UrlDownloader
-     */
-    private $urlDownloader;
-
-    /**
-     * @var \WeCodeMore\WpStarter\Util\Filesystem
-     */
-    private $filesystem;
-
-    /**
-     * @var OverwriteHelper
-     */
-    private $overwriteHelper;
-
-    /**
-     * @var string
-     */
-    private $error = '';
-
-    /**
-     * @var string
-     */
-    private $success = '';
-
-    /**
-     * @var string
-     */
-    private $reason = '';
+    private readonly Io $io;
+    private readonly PackageFinder $packageFinder;
+    private readonly UrlDownloader $urlDownloader;
+    private readonly Filesystem $filesystem;
+    private readonly OverwriteHelper $overwriteHelper;
+    private string $error = '';
+    private string $success = '';
+    private string $reason = '';
 
     /**
      * @param Locator $locator
@@ -112,16 +84,16 @@ final class DropinsStep implements ConditionalStep
      */
     public function allowed(Config $config, Paths $paths): bool
     {
-        if (!$paths->wpContent()) {
+        if ($paths->wpContent() === '') {
             $this->reason = 'WordPress content path not determined';
 
             return false;
         }
 
-        $found = $config->get(Config::DROPINS)->unwrapOrFallback([])
-            || $this->packageFinder->findByType('wordpress-dropin');
+        $byConfig = $config->get(Config::DROPINS)->unwrapOrFallback([]);
+        $byPackage = $this->packageFinder->findByType('wordpress-dropin');
 
-        if (!$found) {
+        if (($byConfig === []) && ($byPackage === [])) {
             $this->reason = 'no dropins found';
 
             return false;
@@ -139,6 +111,9 @@ final class DropinsStep implements ConditionalStep
      */
     public function run(Config $config, Paths $paths): int
     {
+        $this->error = '';
+        $this->success = '';
+
         $operation = $this->determineOperation($config);
         if ($operation === Filesystem::OP_NONE) {
             return Step::NONE;
@@ -184,7 +159,7 @@ final class DropinsStep implements ConditionalStep
     private function publishDropinsFromPackages(Paths $paths, string $operation): int
     {
         $installed = $this->packageFinder->findByType('wordpress-dropin');
-        if (!$installed) {
+        if ($installed === []) {
             return Step::NONE;
         }
 
@@ -192,9 +167,12 @@ final class DropinsStep implements ConditionalStep
         $done = 0;
         foreach ($installed as $package) {
             $dir = $this->packageFinder->findPathOf($package);
-            if (is_dir($dir)) {
-                $all++;
-                $this->publishDropinsFromInstalledPath($dir, $paths, $operation) and $done++;
+            if (!is_dir($dir)) {
+                continue;
+            }
+            $all++;
+            if ($this->publishDropinsFromInstalledPath($dir, $paths, $operation)) {
+                $done++;
             }
         }
 
@@ -202,7 +180,7 @@ final class DropinsStep implements ConditionalStep
             return Step::SUCCESS;
         }
 
-        if ($all && !$done) {
+        if (($all > 0) && ($done === 0)) {
             return Step::ERROR;
         }
 
@@ -219,19 +197,28 @@ final class DropinsStep implements ConditionalStep
     {
         /** @var array<string, string> $customDropins */
         $customDropins = $config->get(Config::DROPINS)->unwrapOrFallback([]);
-        if (!$customDropins) {
+        if ($customDropins === []) {
             return Step::NONE;
         }
 
+        // Count results here: `$this->error` is shared with dropins from packages.
+        $done = 0;
+        $failed = 0;
         foreach ($customDropins as $basename => $url) {
-            $this->runDropinStep($basename, $url, $config, $paths, $operation);
+            $result = $this->runDropinStep($basename, $url, $config, $paths, $operation);
+            if ($result === Step::SUCCESS) {
+                $done++;
+            }
+            if ($result === Step::ERROR) {
+                $failed++;
+            }
         }
 
-        if (!$this->error) {
+        if ($failed === 0) {
             return Step::SUCCESS;
         }
 
-        if (!$this->success) {
+        if ($done === 0) {
             return Step::ERROR;
         }
 
@@ -277,8 +264,6 @@ final class DropinsStep implements ConditionalStep
             $done++;
         }
 
-        $this->filesystem->removeRealDir($srcDir);
-
         return $all === $done;
     }
 
@@ -288,7 +273,7 @@ final class DropinsStep implements ConditionalStep
      * @param Config $config
      * @param Paths $paths
      * @param string $operation
-     * @return void
+     * @return int
      */
     private function runDropinStep(
         string $basename,
@@ -296,7 +281,7 @@ final class DropinsStep implements ConditionalStep
         Config $config,
         Paths $paths,
         string $operation
-    ): void {
+    ): int {
 
         $step = new DropinStep(
             $basename,
@@ -308,19 +293,15 @@ final class DropinsStep implements ConditionalStep
             $this->filesystem
         );
 
-        if (!$step->allowed($config, $paths)) {
-            return;
-        }
+        // A dropin not allowed has an invalid source: that is an error.
+        $result = $step->allowed($config, $paths) ? $step->run($config, $paths) : Step::ERROR;
+        match ($result) {
+            Step::SUCCESS => $this->success .= $step->success() . "\n",
+            Step::ERROR => $this->error .= $step->error() . "\n",
+            default => null,
+        };
 
-        $result = $step->run($config, $paths);
-        switch ($result) {
-            case Step::SUCCESS:
-                $this->success .= $step->success() . "\n";
-                break;
-            case Step::ERROR:
-                $this->error .= $step->error() . "\n";
-                break;
-        }
+        return $result;
     }
 
     /**
@@ -330,7 +311,8 @@ final class DropinsStep implements ConditionalStep
     private function determineOperation(Config $config): string
     {
         /** @var string $operation */
-        $operation = $config->get(Config::DROPINS_OPERATION)
+        $operation = $config
+            ->get(Config::DROPINS_OPERATION)
             ->unwrapOrFallback(Filesystem::OP_AUTO);
         if ($operation === OptionalStep::ASK) {
             return $this->askOperation();
@@ -353,16 +335,12 @@ final class DropinsStep implements ConditionalStep
             'a'
         );
 
-        $answer = $this->io->ask($question);
-        if (($answer === 'n') || !$answer) {
-            return Filesystem::OP_NONE;
-        }
-
-        return [
+        return match ($this->io->ask($question)) {
             'a' => Filesystem::OP_AUTO,
             's' => Filesystem::OP_SYMLINK,
             'c' => Filesystem::OP_COPY,
-        ][$answer] ?? Filesystem::OP_NONE;
+            default => Filesystem::OP_NONE,
+        };
     }
 
     /**

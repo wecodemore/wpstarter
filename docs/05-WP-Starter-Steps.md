@@ -31,9 +31,9 @@ The (current) list of default WP Starter steps is (in order of execution):
 | wpconfig          | `WpConfigStep`         | create file, blocking |
 | index             | `IndexStep`            | create file, blocking |
 | flushenvcache     | `FlushEnvCacheStep`    |                       |
-| muloader          | `MuLoaderStep`         | create file           |
+| build-mu-loader   | `MuLoaderStep`         | create file           |
 | envexample        | `EnvExampleStep`       | create file, optional |
-| dropins           | `DropinsStep`          |                       |
+| dropins           | `DropinsStep`          | partial               |
 | movecontent       | `MoveContentStep`      | optional              |
 | publishcontentdev | `ContentDevStep`       | optional              |
 | vcsignorecheck    | `VcsIgnoreCheckStep`   | create file, optional |
@@ -128,17 +128,17 @@ The only setting affecting this step is `env-dir`, because the cache file is sav
 
 ### `MuLoaderStep`
 
-MU plugins (aka "*Must-use plugins*") are special single-file plugins that WordPress always executes, in fact, they can't be activated and deactivated like regular plugins.
+MU plugins (aka "*Must-use plugins*") are special single-file plugins that WordPress always executes; in fact, they can't be activated and deactivated like regular plugins.
 
-MU plugins are supported by [Composer Installers](http://composer.github.io/installers/) and so Composer packages containing MU plugins will be correctly installed in the `/mu-plugins` subfolder inside WP content folder.
+MU plugins are supported by [Composer Installers](http://composer.github.io/installers/), so Composer packages containing MU plugins are correctly installed in the `/mu-plugins` subfolder inside the WP content folder.
 
-However, Composer will place each of them in an **own subdirectory**, but unfortunately WordPress is not able to load MU plugins from sub-folders: for WordPress a MU plugin is a single file placed *directly* inside `wp-content/mu-plugins`.
+However, Composer places each of them in its **own subdirectory**, and unfortunately WordPress is not able to load MU plugins from subfolders: for WordPress, an MU plugin is a single file placed *directly* inside `wp-content/mu-plugins`.
 
-This step creates a MU plugin, placed in `wp-content/mu-plugins` folder, that loads all the MU plugins that Composer placed in its own subfolder.
+This step creates an MU plugin, placed in the `wp-content/mu-plugins` folder, that loads all the MU plugins that Composer placed in their own subfolders.
 
-There's no configuration affecting this step. The MU plugins to load are identified by WP Starter looking at installed Composer packages with [type](https://getcomposer.org/doc/04-schema.md#type) `"wordpress-muplugin"`. If no such packages are installed via Composer the step is skipped.
+There's no configuration affecting this step. WP Starter identifies the MU plugins to load by looking at installed Composer packages of [type](https://getcomposer.org/doc/04-schema.md#type) `"wordpress-muplugin"`. If no such packages are installed via Composer, the step is skipped.
 
-When a package of type `"wordpress-muplugin"` contains only *one* PHP file in its root folder, it is assumed to be the  MU plugin file, and loaded.
+When a package of type `"wordpress-muplugin"` contains only *one* PHP file in its root folder, it is assumed to be the MU plugin file and is loaded.
 
 WP Starter also supports Composer packages containing *multiple* MU plugins. In that case, only PHP files having the standard `Plugin Name` header will be loaded.
 
@@ -162,11 +162,11 @@ Please note: the name of the `.env` file can be changed via the `env-file` confi
 
 ### `DropinsStep`
 
-WordPress supports special files called "dropins" that if placed in the WP content folder are loaded very early and can be used to customize different aspects of WordPress.
+WordPress supports special files called "dropins" that, if placed in the WP content folder, are loaded very early and can be used to customize different aspects of WordPress.
 
-It seems there's no official documentation that lists all the available dropins, so the "source of truth" in this case is the source code itself, namely the source code of [`_get_dropins()`](https://developer.wordpress.org/reference/functions/_get_dropins/) function.
+There seems to be no official documentation listing all the available dropins, so the "source of truth" in this case is the source code itself, namely the source code of the [`_get_dropins()`](https://developer.wordpress.org/reference/functions/_get_dropins/) function.
 
-According to that function the dropins always supported are:
+According to that function, the dropins always supported are:
 
 - `advanced-cache.php`
 - `db.php`
@@ -184,16 +184,16 @@ plus a few more supported only on multisite installations:
 
 Documentation can be found online for many of them.
 
-Even if these files are supported by Composer installers, they face the same issue as MU plugins: WordPress will not recognize them in a subfolder.
+Even though these files are supported by Composer Installers, they face the same issue as MU plugins: WordPress will not recognize them in a subfolder.
 
-Unlike for MU plugins, for dropins the issue can't be solved via a "loader", because WordPress only loads specific file names, so the only way to make dropins installable via Composer and also make them recognizable by WordPress is to either **symlink or copy them into the content folder** after the installation.
+Unlike with MU plugins, for dropins the issue can't be solved via a "loader", because WordPress only loads specific file names. So the only way to make dropins installable via Composer and also recognizable by WordPress is to either **symlink or copy them into the content folder** after the installation.
 
-WP Starter allows to do that in this step. The dropin files WP Starter will symlink or copy are determined in two ways:
+This step does exactly that. The dropin files WP Starter will symlink or copy are determined in two ways:
 
-- installed Composer packages having `wordpress-dropin` type
+- installed Composer packages of `wordpress-dropin` type
 - files entered in the `dropins` WP Starter configuration
 
-Dropins to be maintained in the same repository as the project, could use the "content dev" feature (see `ContentDevStep` below). Dropins placed in separate packages might either use the  `wordpress-dropin` package type, or there should be a configuration like:
+Dropins maintained in the same repository as the project can use the "content dev" feature (see `ContentDevStep` below). Dropins placed in separate packages can either use the `wordpress-dropin` package type, or be listed in a configuration like:
 
 ```json
 {
@@ -207,9 +207,9 @@ Dropins to be maintained in the same repository as the project, could use the "c
 }
 ```
 
-Such configuration make it possible to have a package with a different type that _also_ ships a dropin.
+Such a configuration makes it possible to have a package of a different type that _also_ ships a dropin.
 
-Instead of using a local path, like in the example above, the `dropins` configuration also supports arbitrary URLs as source. That is not recommended, because no security check is done on the downloaded file, so make sure at least to point to a trusted server and use HTTPs instead of plain HTTP.
+Instead of a local path, like in the example above, the `dropins` configuration also supports arbitrary URLs as a source. That is not recommended, because no security check is done on the downloaded file, so at the very least make sure to point to a trusted server and use HTTPS instead of plain HTTP.
 
 
 
