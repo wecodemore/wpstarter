@@ -148,7 +148,7 @@ final class Requirements
         $config = $this->determineWpConfigPath($config);
         $this->config = new Config($config, new Validator($this->paths, $filesystem));
 
-        $templatesDirConfig = $this->config[Config::TEMPLATES_DIR];
+        $templatesDirConfig = $this->config->get(Config::TEMPLATES_DIR);
         /** @var string|null $templatesDir */
         $templatesDir = $templatesDirConfig->unwrapOrFallback();
         $templatesDir and $this->paths->useCustomTemplatesDir($templatesDir);

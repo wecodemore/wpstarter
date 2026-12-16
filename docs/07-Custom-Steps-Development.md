@@ -62,20 +62,31 @@ The last two methods receive the same parameters. Those are objects that provide
 
 ### Config object
 
-The `Config` object (fully qualified name `WeCodeMore\WpStarter\Config\Config`) is an object that provides access to all the WP Starter settings, those that are set in the `extra.wpstarter` object in `composer.json` or in the file `wpstarter.json` (see *"WP Starter Configuration"* chapter).
+The `Config` object (fully qualified name `WeCodeMore\WpStarter\Config\Config`) provides access to all the WP Starter settings, those set in the `extra.wpstarter` object in `composer.json` or in the `wpstarter.json` file (see the [*"WP Starter Configuration"* chapter](04-WP-Starter-Configuration.md)).
 
-The object implements `ArrayAccess` to access settings, where the keys to obtain values are the exact same keys used in the JSON config files.
+Settings are accessed via the `get()` method, and `has()` can be used to check whether a setting exists. The keys are the exact same keys used in the JSON config files, e.g., `$config->get('env-dir')`.
 
-Accessing a value does **not** return the "plain" value as it is set in the JSON files, but returns an instance of a `Result` object. This is a wrapper that helps to avoid exceptions in case of missing configuration and provides helpers to get or check the "wrapped" value.
+Accessing a value does **not** return the "plain" value as set in the JSON files, but an instance of a `Result` object. This is a wrapper that helps avoid exceptions in case of missing configuration and provides helpers to get or check the "wrapped" value.
 
-The most relevant methods of `Result` object are:
+The most relevant methods of the `Result` object are:
 
-- `unwrapOrFallback()` - returns the wrapped value or in case of error or missing value, any fallback passed as argument, or `null`. 
-- `unwrap()` - returns the wrapped value but throws an exception in case of error (e.g. if the value set in configuration files is not compatible with the expected format).
-- `notEmpty()` - returns true if the value contains a non-error, non-null value.
-- `is()` - compares the passed argument with the wrapped value and returns true in case they match.
-- `not()`  - compares the passed argument with the wrapped value and returns true in case they don't match.
-- `either()` - compares all the passed variadic arguments with the wrapped value and returns true in case the wrapped value is one of the passed arguments.
+- `unwrapOrFallback()` - returns the wrapped value or, in case of error or missing value, the fallback passed as argument, or `null`.
+- `unwrap()` - returns the wrapped value but throws an exception in case of error (e.g., if the value set in configuration files is not compatible with the expected format).
+- `notEmpty()` - returns true if the wrapped value is a non-error, non-null value.
+- `is()` - compares the passed argument with the wrapped value and returns true if they match.
+- `not()` - compares the passed argument with the wrapped value and returns true if they don't match.
+- `either()` - compares all the passed variadic arguments with the wrapped value and returns true if the wrapped value is one of them.
+
+`Result` objects can be created via static constructors:
+
+- `Result::ok($value)` - wraps a valid value.
+- `Result::none()` - represents a missing value.
+- `Result::error($throwable)` and `Result::errored($message)` - represent an error, either from a `Throwable` object or from an error message.
+- `Result::promise($callback)` - a "lazy" result: the callback is called, and its return value is wrapped, only when the value is accessed for the first time.
+
+Those are useful, for example, when adding a validator for a custom setting via the `Config::appendValidator()` method, which accepts the name of the setting and a callback that receives the raw value and returns either the validated value or a `Result` (an exception thrown by the callback makes the setting value an error).
+
+Please note that `Config` also allows writing settings via the `set()` method (`$config->set('my-setting', 'value')`), which is a way to pass data across steps, but only for settings that are not set yet or still have their default value.
 
 ### Paths object
 

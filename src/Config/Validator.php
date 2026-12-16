@@ -14,50 +14,38 @@ namespace WeCodeMore\WpStarter\Config;
 use Composer\Util\Filesystem as ComposerFilesystem;
 use WeCodeMore\WpStarter\Step\OptionalStep;
 use WeCodeMore\WpStarter\Util\DbChecker;
+use WeCodeMore\WpStarter\Util\Filesystem;
 use WeCodeMore\WpStarter\Util\Paths;
 use WeCodeMore\WpStarter\Util\WpVersion;
-use WeCodeMore\WpStarter\Util\Filesystem;
 
 /**
  * All this class methods receive a "$value" coming from JSON, so we don't have type safety.
  * Methods will check the type and act accordingly.
- *
- * phpcs:disable Inpsyde.CodeQuality.ArgumentTypeDeclaration
  */
-class Validator
+final readonly class Validator
 {
-    /**
-     * @var Paths
-     */
-    private $paths;
-
-    /**
-     * @var ComposerFilesystem
-     */
-    private $filesystem;
-
     /**
      * @param Paths $paths
      * @param ComposerFilesystem $filesystem
      */
-    public function __construct(Paths $paths, ComposerFilesystem $filesystem)
-    {
-        $this->paths = $paths;
-        $this->filesystem = $filesystem;
+    public function __construct(
+        private Paths $paths,
+        private ComposerFilesystem $filesystem
+    ) {
     }
 
     /**
      * Validate the "prevent overwrite" setting.
      *
      * It is expected either:
-     * - the word "hard", which means always prevent overwrite of anything;
+     * - an array of paths, relative to root and possibly using glob patterns, to never overwrite;
      * - the word "ask", which means ask the user in case of existing file;
      * - a boolean(-like), which enables or not overwrite protection.
      *
-     * @param string|bool|array|null $value
+     * @param mixed $value
      * @return Result
      */
-    public function validateOverwrite($value): Result
+    public function validateOverwrite(mixed $value): Result
     {
         if ($value === null) {
             return Result::none();
@@ -79,9 +67,9 @@ class Validator
      * @param mixed $value
      * @return Result
      */
-    public function validateSteps($value): Result
+    public function validateSteps(mixed $value): Result
     {
-        if (!$value) {
+        if ($this->isFalsy($value)) {
             return Result::none();
         }
 
@@ -96,11 +84,18 @@ class Validator
             }
 
             $step = ltrim(trim($step), '\\');
-            is_string($name) or $name = basename(str_replace('\\', '/', $step));
-            $steps[trim($name)] = $step;
+            $name = is_string($name)
+                ? trim($name)
+                : basename(str_replace('\\', '/', $step));
+
+            if (strtolower($name) === 'config') {
+                return Result::errored("The word 'config' can not be used as step name.");
+            }
+
+            $steps[$name] = $step;
         }
 
-        if (!$steps) {
+        if ($steps === []) {
             return Result::errored('No valid step classes provided.');
         }
 
@@ -117,9 +112,9 @@ class Validator
      * @param mixed $value
      * @return Result
      */
-    public function validateScripts($value): Result
+    public function validateScripts(mixed $value): Result
     {
-        if (!$value) {
+        if ($this->isFalsy($value)) {
             return Result::ok([]);
         }
 
@@ -133,7 +128,7 @@ class Validator
         $allScripts = [];
 
         foreach ($value as $name => $scripts) {
-            if (!is_string($name) || !preg_match('~^(?:pre|post)\-.+$~i', $name)) {
+            if (!is_string($name) || (preg_match('~^(?:pre|post)\-.+$~i', $name) !== 1)) {
                 return Result::errored($error);
             }
 
@@ -148,11 +143,13 @@ class Validator
                 return Result::errored($error);
             }
 
-            $validScripts = array_filter($scripts, [$this, 'isCallback']);
-            $validScripts and $allScripts[$name] = array_values($validScripts);
+            $validScripts = array_filter($scripts, $this->isCallback(...));
+            if ($validScripts !== []) {
+                $allScripts[$name] = array_values($validScripts);
+            }
         }
 
-        if (!$allScripts) {
+        if ($allScripts === []) {
             return Result::errored('No valid scripts provided.');
         }
 
@@ -163,7 +160,7 @@ class Validator
      * @param mixed $value
      * @return Result
      */
-    public function validateDbCheck($value): Result
+    public function validateDbCheck(mixed $value): Result
     {
         if (is_string($value) && (strtolower($value) === DbChecker::HEALTH_CHECK)) {
             return Result::ok(DbChecker::HEALTH_CHECK);
@@ -173,20 +170,16 @@ class Validator
     }
 
     /**
-     * Validate an array of dropins to process.
-     *
-     * It is expected an array of path or URLs. Even mixed.
-     *
      * @param mixed $value
      * @return Result
      *
-     * phpcs:disable Generic.Metrics.CyclomaticComplexity
+     * phpcs:disable SlevomatCodingStandard.Complexity.Cognitive
      */
-    public function validateDropins($value): Result
+    public function validateDropins(mixed $value): Result
     {
-        // phpcs:enable Generic.Metrics.CyclomaticComplexity
+        // phpcs:enable SlevomatCodingStandard.Complexity.Cognitive
 
-        if (!$value) {
+        if ($this->isFalsy($value)) {
             return Result::none();
         }
 
@@ -195,14 +188,14 @@ class Validator
         }
 
         $dropins = [];
-        foreach ((array)$value as $basename => $dropin) {
+        foreach ((array) $value as $basename => $dropin) {
             $dropin = $this->validateUrlOrPath($dropin)->unwrapOrFallback(null);
             if (($dropin === '') || !is_string($dropin)) {
                 continue;
             }
             if (is_numeric($basename)) {
-                $basename = filter_var($dropin, FILTER_VALIDATE_URL)
-                    ? trim((parse_url($dropin, PHP_URL_PATH) ?: ''), '/') ?: ''
+                $basename = (filter_var($dropin, FILTER_VALIDATE_URL) !== false)
+                    ? basename((string) parse_url($dropin, PHP_URL_PATH))
                     : basename($dropin);
             }
             if ($basename !== '') {
@@ -210,16 +203,18 @@ class Validator
             }
         }
 
-        return $dropins ? Result::ok($dropins) : Result::errored('No valid dropins provided.');
+        return ($dropins !== [])
+            ? Result::ok($dropins)
+            : Result::errored('No valid dropins provided.');
     }
 
     /**
      * Validate the operation to apply for "content dev".
      *
-     * @param string|bool|null $value
+     * @param mixed $value
      * @return Result
      */
-    public function validateContentDevOperation($value): Result
+    public function validateContentDevOperation(mixed $value): Result
     {
         return $this->validateOperation(Config::CONTENT_DEV_OPERATION, $value);
     }
@@ -227,10 +222,10 @@ class Validator
     /**
      * Validate the operation to apply for "content dev".
      *
-     * @param string|bool|null $value
+     * @param mixed $value
      * @return Result
      */
-    public function validateDropinsOperation($value): Result
+    public function validateDropinsOperation(mixed $value): Result
     {
         return $this->validateOperation(Config::DROPINS_OPERATION, $value);
     }
@@ -246,7 +241,7 @@ class Validator
      * @param mixed $value
      * @return Result
      */
-    public function validateWpVersion($value): Result
+    public function validateWpVersion(mixed $value): Result
     {
         if ($value === null) {
             return Result::none();
@@ -256,8 +251,8 @@ class Validator
             return Result::errored('WP version is expected to be a string or an integer.');
         }
 
-        $normalized = WpVersion::normalize((string)$value);
-        if (!$normalized) {
+        $normalized = WpVersion::normalize((string) $value);
+        if ($normalized === '') {
             return Result::errored("{$value} does not represent a valid WP version.");
         }
 
@@ -271,7 +266,7 @@ class Validator
      * @param mixed $value
      * @return Result
      */
-    public function validateBoolOrAskOrUrlOrPath($value): Result
+    public function validateBoolOrAskOrUrlOrPath(mixed $value): Result
     {
         $boolOrAskOrUrl = $this->validateBoolOrAskOrUrl($value);
         if ($boolOrAskOrUrl->notEmpty()) {
@@ -297,7 +292,7 @@ class Validator
      * @param mixed $value
      * @return Result
      */
-    public function validateBoolOrAskOrUrl($value): Result
+    public function validateBoolOrAskOrUrl(mixed $value): Result
     {
         $boolOrAsk = $this->validateBoolOrAsk($value);
 
@@ -306,7 +301,7 @@ class Validator
         }
 
         if (is_string($value)) {
-            return $this->validateUrl(trim(strtolower($value)));
+            return $this->validateUrl(trim($value));
         }
 
         return Result::errored(
@@ -323,7 +318,7 @@ class Validator
      * @param mixed $value
      * @return Result
      */
-    public function validateBoolOrAsk($value): Result
+    public function validateBoolOrAsk(mixed $value): Result
     {
         if ($value === OptionalStep::ASK) {
             return Result::ok(OptionalStep::ASK);
@@ -338,7 +333,7 @@ class Validator
      * @param mixed $value
      * @return Result
      */
-    public function validateUrlOrPath($value): Result
+    public function validateUrlOrPath(mixed $value): Result
     {
         $url = $this->validateUrl($value);
         if ($url->notEmpty()) {
@@ -354,25 +349,22 @@ class Validator
      * @param mixed $value
      * @return Result
      */
-    public function validatePath($value): Result
+    public function validatePath(mixed $value): Result
     {
+        if ($value === null) {
+            return Result::none();
+        }
+
+        /** @var string|null $path */
         $path = $this->validateDirName($value)->unwrapOrFallback();
 
-        if (!$path) {
+        if (($path ?? '') === '') {
             return Result::errored('Given value must be the path to an existing file or folder.');
         }
 
-        /** @var string $path */
-
-        if (is_file($path) || is_dir($path)) {
-            if (!$this->filesystem->isAbsolutePath($path)) {
-                $path = $this->paths->root($this->filesystem->normalizePath("/{$path}"));
-            }
-
-            return Result::ok($path);
-        }
-
-        $fullpath = $this->paths->root("/{$path}");
+        $fullpath = $this->filesystem->isAbsolutePath($path)
+            ? $path
+            : $this->paths->root($this->filesystem->normalizePath("/{$path}"));
 
         return is_file($fullpath) || is_dir($fullpath)
             ? Result::ok($fullpath)
@@ -392,14 +384,14 @@ class Validator
      * @param mixed $value
      * @return Result
      */
-    public function validateFileName($value): Result
+    public function validateFileName(mixed $value): Result
     {
         if (!is_string($value)) {
             return Result::errored('A file name must be in a string.');
         }
 
         $normalized = $this->filesystem->normalizePath($value);
-        if (!$normalized) {
+        if ($normalized === '') {
             return Result::errored("{$value} is not a valid file name.");
         }
 
@@ -409,15 +401,13 @@ class Validator
             return Result::errored("{$value} is not a valid file name.");
         }
 
-        $hasInvalidChars = preg_match(
-            '~(\$|\+|\!|\*|\(|\)|,|\{|\}|\||\^|\[|\]|`|"|\>|\<|\#|;|\?|\:|&|\')~',
-            $normalized
-        );
+        $regex = '~(\$|\+|\!|\*|\(|\)|,|\{|\}|\||\^|\[|\]|`|"|\>|\<|\#|;|\?|\:|&|\')~';
+        $hasInvalidChars = preg_match($regex, $normalized) === 1;
 
         if (
             $hasInvalidChars
-            || !str_replace([' ', '.', '~', '%', '@', '='], '', $normalized)
-            || substr_count($normalized, '..')
+            || (str_replace([' ', '.', '~', '%', '@', '='], '', $normalized) === '')
+            || str_contains($normalized, '..')
         ) {
             return Result::errored("{$value} is not a valid file name.");
         }
@@ -434,11 +424,11 @@ class Validator
      * @return Result
      * @see Validator::validateFileName()
      *
-     * phpcs:disable Generic.Metrics.CyclomaticComplexity
+     * phpcs:disable SlevomatCodingStandard.Complexity.Cognitive
      */
-    public function validateDirName($value): Result
+    public function validateDirName(mixed $value): Result
     {
-        // phpcs:enable Generic.Metrics.CyclomaticComplexity
+        // phpcs:enable SlevomatCodingStandard.Complexity.Cognitive
         if (!is_string($value)) {
             return Result::errored('Folder name must be in a string.');
         }
@@ -448,20 +438,25 @@ class Validator
         }
 
         $normalized = $this->filesystem->normalizePath($value);
-        if (!$normalized) {
+        if ($normalized === '') {
             return Result::errored("{$value} is not a valid folder name.");
         }
 
         $trimmed = $normalized;
         $startWithSlash = $trimmed[0] === '/';
-        $startWithSlash and $trimmed = (substr($trimmed, 1) ?: '');
-
-        $relStartMatch = [];
-        while (!$startWithSlash && preg_match('~^\.{1,2}/(.+)?~', $trimmed, $relStartMatch)) {
-            $trimmed = $relStartMatch[1];
+        if ($startWithSlash) {
+            $trimmed = (substr($trimmed, 1) ?: '');
         }
 
-        if (!substr_count($trimmed, '/')) {
+        $relStartMatch = [];
+        while (
+            !$startWithSlash
+            && (preg_match('~^\.{1,2}/(.+)?~', $trimmed, $relStartMatch) === 1)
+        ) {
+            $trimmed = $relStartMatch[1] ?? '';
+        }
+
+        if (!str_contains($trimmed, '/')) {
             if (!$this->validateFileName($trimmed)->notEmpty()) {
                 return Result::errored("{$value} is not a valid folder name.");
             }
@@ -471,8 +466,11 @@ class Validator
 
         // extract a prefix being a protocol://, protocol:, protocol://drive: or simply drive:
         $regex = '{^(?:[0-9a-z]{2,}+:(?://(?:[a-z]:)?)?|[a-z]:)(?:/?(.+))+}i';
-        if (($trimmed === $normalized) && preg_match($regex, $trimmed, $driveStartMatch)) {
-            $trimmed = $driveStartMatch[1] ?? '';
+        if (
+            ($trimmed === $normalized)
+            && (preg_match($regex, $trimmed, $driveStartMatch) === 1)
+        ) {
+            $trimmed = $driveStartMatch[1];
         }
 
         foreach (explode('/', $trimmed) as $part) {
@@ -495,23 +493,23 @@ class Validator
      * @see Validator::validateFileName()
      * @see Validator::validateDirName()
      */
-    public function validateGlobPath($value): Result
+    public function validateGlobPath(mixed $value): Result
     {
-        if (!is_string($value) || !$value) {
+        if (!is_string($value) || ($value === '')) {
             return Result::errored("Glob path must be in a non-empty string.");
         }
 
         if (
-            !str_replace(['*', '.', '/', '?'], '', $value)
-            && !substr_count($value, '..')
-            && !substr_count($value, '//')
+            (str_replace(['*', '.', '/', '?'], '', $value) === '')
+            && !str_contains($value, '..')
+            && !str_contains($value, '//')
         ) {
             return Result::ok($value);
         }
 
         $path1 = str_replace(['*', '?', '[', ']'], ['aa', 'a', '', ''], $value);
 
-        $valid = substr_count($path1, '/') || substr_count($path1, '\\')
+        $valid = (str_contains($path1, '/') || str_contains($path1, '\\'))
             ? $this->validateDirName($path1)
             : $this->validateFileName($path1);
 
@@ -531,9 +529,9 @@ class Validator
      * @return Result
      * @see Validator::validateGlobPath()
      */
-    public function validateGlobPathArray($value): Result
+    public function validateGlobPathArray(mixed $value): Result
     {
-        if (!$value) {
+        if (($value === null) || ($value === [])) {
             return Result::none();
         }
 
@@ -544,10 +542,12 @@ class Validator
         $validated = [];
         foreach ($value as $maybePath) {
             $validatedPath = $this->validateGlobPath($maybePath);
-            $validatedPath->notEmpty() and $validated[] = $validatedPath->unwrap();
+            if ($validatedPath->notEmpty()) {
+                $validated[] = $validatedPath->unwrap();
+            }
         }
 
-        if (!$validated) {
+        if ($validated === []) {
             return Result::errored(
                 'None of the items of provided array represent a valid glob path.'
             );
@@ -562,9 +562,9 @@ class Validator
      * @param mixed $value
      * @return Result
      */
-    public function validateUrl($value): Result
+    public function validateUrl(mixed $value): Result
     {
-        if (!$value) {
+        if ($this->isFalsy($value)) {
             return Result::none();
         }
 
@@ -572,7 +572,7 @@ class Validator
             return Result::errored('URL must be in a string.');
         }
 
-        if (!filter_var($value, FILTER_VALIDATE_URL)) {
+        if (filter_var($value, FILTER_VALIDATE_URL) === false) {
             return Result::errored("{$value} is not a valid URL.");
         }
 
@@ -588,7 +588,7 @@ class Validator
      * @param mixed $value
      * @return Result
      */
-    public function validateBool($value): Result
+    public function validateBool(mixed $value): Result
     {
         if (in_array($value, [null, ''], true)) {
             return Result::errored('Given value does not represent a boolean.');
@@ -607,13 +607,13 @@ class Validator
      *
      * In case of success the returned result will return a values cast to int.
      *
-     * @param int|string|float $value
+     * @param mixed $value
      * @return Result
      */
-    public function validateInt($value): Result
+    public function validateInt(mixed $value): Result
     {
         return is_numeric($value)
-            ? Result::ok((int)$value)
+            ? Result::ok((int) $value)
             : Result::errored('Given value does not represent an integer.');
     }
 
@@ -626,7 +626,7 @@ class Validator
      * @param mixed $value
      * @return Result
      */
-    public function validateArray($value): Result
+    public function validateArray(mixed $value): Result
     {
         if ($value instanceof \stdClass) {
             $value = get_object_vars($value);
@@ -641,20 +641,19 @@ class Validator
      * @param mixed $script
      * @return bool
      */
-    private function isCallback($script): bool
+    private function isCallback(mixed $script): bool
     {
         if (!is_callable($script, true)) {
             return false;
         }
 
-        /** @psalm-suppress RedundantCondition */
-        if (is_callable($script)) {
+        if (is_callable($script)) { // @phpstan-ignore-line
             return true;
         }
 
         /** @var string|array{string|object, string}|object $script */
 
-        if (is_array($script)) {
+        if (is_array($script)) { // @phpstan-ignore-line
             return is_string($script[0])
                 && $this->isValidEntityName($script[0])
                 && $this->isValidEntityName($script[1], false);
@@ -664,7 +663,7 @@ class Validator
             return false;
         }
 
-        if (preg_match('/^([^:]+)::([^:])+$/', $script, $matches)) {
+        if (preg_match('/^([^:]+)::([^:]+)$/', $script, $matches)) {
             return $this->isValidEntityName($matches[1])
                 && $this->isValidEntityName($matches[2], false);
         }
@@ -681,7 +680,7 @@ class Validator
     {
         $parts = $namespace ? explode('\\', ltrim($value, '\\')) : [$value];
         foreach ($parts as $part) {
-            if (!preg_match('/^[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*$/', $part)) {
+            if (preg_match('/^[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*$/', $part) !== 1) {
                 return false;
             }
         }
@@ -712,7 +711,7 @@ class Validator
      * @param mixed $value
      * @return Result
      */
-    private function validateOperation(string $label, $value): Result
+    private function validateOperation(string $label, mixed $value): Result
     {
         if ($value === null) {
             return Result::none();
@@ -722,7 +721,10 @@ class Validator
             return Result::ok($value);
         }
 
-        is_string($value) and $value = trim(strtolower($value));
+        if (is_string($value)) {
+            $value = trim(strtolower($value));
+        }
+
         if (in_array($value, Filesystem::OPERATIONS, true)) {
             return Result::ok($value);
         }
@@ -742,5 +744,14 @@ class Validator
         return $bool->is(true)
             ? Result::ok(Filesystem::OP_AUTO)
             : Result::ok(Filesystem::OP_NONE);
+    }
+
+    /**
+     * @param mixed $value
+     * @return bool
+     */
+    private function isFalsy(mixed $value): bool
+    {
+        return !((bool) $value);
     }
 }

@@ -59,7 +59,7 @@ class OverwriteHelper
         \Composer\Util\Filesystem $filesystem
     ) {
 
-        $this->preventFor = $config[Config::PREVENT_OVERWRITE]->unwrapOrFallback(false);
+        $this->preventFor = $config->get(Config::PREVENT_OVERWRITE)->unwrapOrFallback(false);
 
         if (is_array($this->preventFor)) {
             $trim = static function (string $path) use ($filesystem): string {

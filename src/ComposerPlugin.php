@@ -326,7 +326,7 @@ final class ComposerPlugin implements
         $config = $requirements->config();
 
         /** @var string|null $autoload */
-        $autoload = $config[Config\Config::AUTOLOAD]->unwrapOrFallback();
+        $autoload = $config->get(Config\Config::AUTOLOAD)->unwrapOrFallback();
         if ($autoload && is_file($autoload)) {
             require_once $autoload;
         }
@@ -414,9 +414,9 @@ final class ComposerPlugin implements
      */
     private function checkWp(Config\Config $config)
     {
-        $requireWp = $config[Config\Config::REQUIRE_WP]->not(false);
+        $requireWp = $config->get(Config\Config::REQUIRE_WP)->not(false);
         /** @var string $fallbackVer */
-        $fallbackVer = $config[Config\Config::WP_VERSION]->unwrapOrFallback('');
+        $fallbackVer = $config->get(Config\Config::WP_VERSION)->unwrapOrFallback('');
         $wpVersion = '';
         if ($requireWp) {
             $wpVersionDiscover = new Util\WpVersion(
@@ -433,7 +433,7 @@ final class ComposerPlugin implements
 
         // If WP version found and no version is in configs, let's set it with the finding.
         if ($wpVersion && !$fallbackVer) {
-            $config[Config\Config::WP_VERSION] = $fallbackVer;
+            $config->set(Config\Config::WP_VERSION, $fallbackVer);
         }
     }
 
@@ -496,7 +496,7 @@ LOGO;
      */
     private function checkDb(Config\Config $config): void
     {
-        $check = $config[Config\Config::DB_CHECK];
+        $check = $config->get(Config\Config::DB_CHECK);
         if ($check->not(false)) {
             $check->is(Util\DbChecker::HEALTH_CHECK)
                 ? $this->locator->dbChecker()->mysqlcheck()
@@ -532,7 +532,7 @@ LOGO;
     {
         $paths = $this->locator->paths();
         $root = $paths->root();
-        if ($config[Config\Config::WP_CONFIG_PATH]->is($root)) {
+        if ($config->get(Config\Config::WP_CONFIG_PATH)->is($root)) {
             return;
         }
 

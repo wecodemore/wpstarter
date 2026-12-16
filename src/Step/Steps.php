@@ -193,7 +193,7 @@ final class Steps implements PostProcessStep, \Countable
             return Step::NONE;
         }
 
-        $this->scripts = $config[Config::SCRIPTS]->unwrap();
+        $this->scripts = $config->get(Config::SCRIPTS)->unwrap();
 
         $this->running = true;
 
@@ -343,7 +343,7 @@ final class Steps implements PostProcessStep, \Countable
             $comment = $process ? '' : basename($path) . ' exists and will be preserved.';
         }
 
-        $isSelected = $config[Config::IS_WPSTARTER_SELECTED_COMMAND]->is(true);
+        $isSelected = $config->get(Config::IS_WPSTARTER_SELECTED_COMMAND)->is(true);
         if (!$isSelected && $process && ($step instanceof OptionalStep)) {
             $process = $step->askConfirm($config, $this->io);
             $comment = $process ? '' : $step->skipped();

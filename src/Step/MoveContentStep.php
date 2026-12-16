@@ -74,7 +74,7 @@ final class MoveContentStep implements OptionalStep, ConditionalStep
      */
     public function allowed(Config $config, Paths $paths): bool
     {
-        if (!$config[Config::REGISTER_THEME_FOLDER]->is(false)) {
+        if (!$config->get(Config::REGISTER_THEME_FOLDER)->is(false)) {
             $this->reason = sprintf(
                 'not compatible with a non-false "%s" configuration',
                 Config::REGISTER_THEME_FOLDER
@@ -83,7 +83,7 @@ final class MoveContentStep implements OptionalStep, ConditionalStep
             return false;
         }
 
-        if ($config[Config::MOVE_CONTENT]->is(false)) {
+        if ($config->get(Config::MOVE_CONTENT)->is(false)) {
             $this->reason = sprintf(
                 'disabled via "%s" configuration',
                 Config::MOVE_CONTENT
@@ -110,7 +110,7 @@ final class MoveContentStep implements OptionalStep, ConditionalStep
      */
     public function askConfirm(Config $config, Io $io): bool
     {
-        if (!$config[Config::MOVE_CONTENT]->is(OptionalStep::ASK)) {
+        if (!$config->get(Config::MOVE_CONTENT)->is(OptionalStep::ASK)) {
             return true;
         }
 

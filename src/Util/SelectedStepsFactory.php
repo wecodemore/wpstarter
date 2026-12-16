@@ -228,9 +228,9 @@ class SelectedStepsFactory
         /** @var array<string, class-string<Step>> $defaultSteps */
         $defaultSteps = ComposerPlugin::defaultSteps();
         /** @var array<string, string> $customSteps */
-        $customSteps = $config[Config::CUSTOM_STEPS]->unwrapOrFallback([]);
+        $customSteps = $config->get(Config::CUSTOM_STEPS)->unwrapOrFallback([]);
         /** @var array<string, string> $commandSteps */
-        $commandSteps = $config[Config::COMMAND_STEPS]->unwrapOrFallback([]);
+        $commandSteps = $config->get(Config::COMMAND_STEPS)->unwrapOrFallback([]);
 
         $targetSteps = ($this->skipCustomSteps || !$customSteps)
             ? $defaultSteps
@@ -298,7 +298,7 @@ class SelectedStepsFactory
         /** @var array<string> $skipNamesByConfig */
         $skipNamesByConfig = $this->ignoreSkipConfig
             ? []
-            : $config[Config::SKIP_STEPS]->unwrapOrFallback([]);
+            : $config->get(Config::SKIP_STEPS)->unwrapOrFallback([]);
 
         if (!$skipNamesByInput && !$skipNamesByConfig) {
             return $allAvailableStepNameToClassMap;
@@ -439,7 +439,7 @@ class SelectedStepsFactory
     private function printCommandList(Io $io, array $availableSteps, Config $config): void
     {
         /** @var array<string, string> $commandSteps */
-        $commandSteps = $config[Config::COMMAND_STEPS]->unwrapOrFallback([]);
+        $commandSteps = $config->get(Config::COMMAND_STEPS)->unwrapOrFallback([]);
 
         $io->write("Usage:");
         $io->write("$ composer <comment>wpstarter</comment> <info>\<command\>...</info>");
@@ -478,7 +478,7 @@ class SelectedStepsFactory
         /** @var null|array $skipByConfig */
         $skipByConfig = $this->ignoreSkipConfig
             ? null
-            : $config[Config::SKIP_STEPS]->unwrapOrFallback([]);
+            : $config->get(Config::SKIP_STEPS)->unwrapOrFallback([]);
         if (!$skipByInput && !$skipByConfig) {
             return;
         }

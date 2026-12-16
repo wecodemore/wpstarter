@@ -85,7 +85,7 @@ class VcsIgnoreCheckStep implements OptionalStep, ConditionalStep
      */
     public function allowed(Config $config, Paths $paths): bool
     {
-        return $config[Config::CHECK_VCS_IGNORE]->not(false);
+        return $config->get(Config::CHECK_VCS_IGNORE)->not(false);
     }
 
     /**
@@ -120,7 +120,7 @@ class VcsIgnoreCheckStep implements OptionalStep, ConditionalStep
         /** @psalm-suppress TypeDoesNotContainType */
         if (
             ($this->success !== '')
-            && $config[Config::IS_WPSTARTER_SELECTED_COMMAND]->is(true)
+            && $config->get(Config::IS_WPSTARTER_SELECTED_COMMAND)->is(true)
         ) {
             return Step::SUCCESS;
         }
@@ -159,7 +159,7 @@ class VcsIgnoreCheckStep implements OptionalStep, ConditionalStep
      */
     public function askConfirm(Config $config, Io $io): bool
     {
-        if ($config[Config::CHECK_VCS_IGNORE]->not(self::ASK)) {
+        if ($config->get(Config::CHECK_VCS_IGNORE)->not(self::ASK)) {
             return true;
         }
 
@@ -183,8 +183,8 @@ class VcsIgnoreCheckStep implements OptionalStep, ConditionalStep
     {
         $from = $paths->root();
 
-        $envDirName = $config[Config::ENV_DIR]->unwrap();
-        $envFileName = $config[Config::ENV_FILE]->unwrapOrFallback('.env');
+        $envDirName = $config->get(Config::ENV_DIR)->unwrap();
+        $envFileName = $config->get(Config::ENV_FILE)->unwrapOrFallback('.env');
 
         /** @var list<string> $toIgnore */
         $toIgnore = [
@@ -199,7 +199,7 @@ class VcsIgnoreCheckStep implements OptionalStep, ConditionalStep
         ];
 
         /** @var string $phpEnvDirConfig */
-        $phpEnvDirConfig = $config[Config::ENV_BOOTSTRAP_DIR]->unwrapOrFallback('');
+        $phpEnvDirConfig = $config->get(Config::ENV_BOOTSTRAP_DIR)->unwrapOrFallback('');
         $phpEnvDir = $phpEnvDirConfig ? $paths->root($phpEnvDirConfig) : null;
         if (is_string($phpEnvDir) && is_dir($phpEnvDir)) {
             foreach (['local', 'development', 'staging', 'production'] as $env) {
@@ -312,7 +312,7 @@ class VcsIgnoreCheckStep implements OptionalStep, ConditionalStep
      */
     private function printNoVcsMessage(array $pathsToIgnore, Config $config): void
     {
-        if (!$this->io->isVerbose() && $config[Config::IS_WPSTARTER_SELECTED_COMMAND]->not(true)) {
+        if (!$this->io->isVerbose() && $config->get(Config::IS_WPSTARTER_SELECTED_COMMAND)->not(true)) {
             return;
         }
 
@@ -337,7 +337,7 @@ class VcsIgnoreCheckStep implements OptionalStep, ConditionalStep
         if (
             ($this->vcs !== 'git')
             && !$this->io->isVerbose()
-            && $config[Config::IS_WPSTARTER_SELECTED_COMMAND]->not(true)
+            && $config->get(Config::IS_WPSTARTER_SELECTED_COMMAND)->not(true)
         ) {
             return;
         }
@@ -495,7 +495,7 @@ class VcsIgnoreCheckStep implements OptionalStep, ConditionalStep
         string $file
     ): ?array {
 
-        $create = $config[Config::CREATE_VCS_IGNORE_FILE]->unwrapOrFallback(true);
+        $create = $config->get(Config::CREATE_VCS_IGNORE_FILE)->unwrapOrFallback(true);
         if ($create === OptionalStep::ASK) {
             $create = $this->io->askConfirm([
                 "The file {$file} was not found.",

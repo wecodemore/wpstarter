@@ -118,7 +118,7 @@ final class DropinsStep implements ConditionalStep
             return false;
         }
 
-        $found = $config[Config::DROPINS]->unwrapOrFallback([])
+        $found = $config->get(Config::DROPINS)->unwrapOrFallback([])
             || $this->packageFinder->findByType('wordpress-dropin');
 
         if (!$found) {
@@ -218,7 +218,7 @@ final class DropinsStep implements ConditionalStep
     private function publishCustomDropins(Config $config, Paths $paths, string $operation): int
     {
         /** @var array<string, string> $customDropins */
-        $customDropins = $config[Config::DROPINS]->unwrapOrFallback([]);
+        $customDropins = $config->get(Config::DROPINS)->unwrapOrFallback([]);
         if (!$customDropins) {
             return Step::NONE;
         }
@@ -330,7 +330,7 @@ final class DropinsStep implements ConditionalStep
     private function determineOperation(Config $config): string
     {
         /** @var string $operation */
-        $operation = $config[Config::DROPINS_OPERATION]
+        $operation = $config->get(Config::DROPINS_OPERATION)
             ->unwrapOrFallback(Filesystem::OP_AUTO);
         if ($operation === OptionalStep::ASK) {
             return $this->askOperation();

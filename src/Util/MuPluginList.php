@@ -237,7 +237,7 @@ class MuPluginList
 
         $this->dropins = [];
         /** @var array<string, string> $dropins */
-        $dropins = $config[Config::DROPINS]->unwrapOrFallback([]);
+        $dropins = $config->get(Config::DROPINS)->unwrapOrFallback([]);
         foreach ($dropins as $dropin) {
             if (filter_var($dropin, FILTER_VALIDATE_URL)) {
                 continue;

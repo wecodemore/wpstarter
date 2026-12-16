@@ -88,7 +88,7 @@ final class ContentDevStep implements OptionalStep
      */
     public function allowed(Config $config, Paths $paths): bool
     {
-        return $config[Config::CONTENT_DEV_DIR]->notEmpty();
+        return $config->get(Config::CONTENT_DEV_DIR)->notEmpty();
     }
 
     /**
@@ -98,7 +98,7 @@ final class ContentDevStep implements OptionalStep
      */
     public function askConfirm(Config $config, Io $io): bool
     {
-        if ($config[Config::CONTENT_DEV_OPERATION]->not(self::ASK)) {
+        if ($config->get(Config::CONTENT_DEV_OPERATION)->not(self::ASK)) {
             return true;
         }
 
@@ -135,7 +135,7 @@ final class ContentDevStep implements OptionalStep
         $operation = $this->operation;
         if (!$operation) {
             /** @var string $operation */
-            $operation = $config[Config::CONTENT_DEV_OPERATION]
+            $operation = $config->get(Config::CONTENT_DEV_OPERATION)
                 ->unwrapOrFallback(Filesystem::OP_AUTO);
         }
 
@@ -144,7 +144,7 @@ final class ContentDevStep implements OptionalStep
         }
 
         /** @var string $dirName */
-        $dirName = $config[Config::CONTENT_DEV_DIR]->unwrap();
+        $dirName = $config->get(Config::CONTENT_DEV_DIR)->unwrap();
         $src = $this->filesystem->normalizePath($dirName);
         $this->contentDevDir = $src;
         $targetBase = $paths->wpContent();

@@ -22,26 +22,15 @@ namespace WeCodeMore\WpStarter\Config;
  */
 final class Result
 {
-    /**
-     * @var mixed
-     */
-    private $value;
-
-    /**
-     * @var \Throwable|null
-     */
-    private $error;
-
-    /**
-     * @var boolean
-     */
-    private $promise = false;
+    private mixed $value;
+    private \Throwable|null $error;
+    private bool $promise = false;
 
     /**
      * @param mixed $value
      * @return Result
      */
-    public static function ok($value): Result
+    public static function ok(mixed $value): Result
     {
         return new static($value);
     }
@@ -88,21 +77,22 @@ final class Result
      * @param mixed $value
      * @param \Throwable|null $error
      */
-    private function __construct($value = null, ?\Throwable $error = null)
+    private function __construct(mixed $value = null, ?\Throwable $error = null)
     {
         if ($value instanceof Result) {
             $this->value = $value->value;
             $this->error = $value->error;
+            $this->promise = $value->promise;
 
             return;
         }
 
-        if ($value instanceof \Throwable && !$error) {
+        if (($value instanceof \Throwable) && ($error === null)) {
             $error = $value;
             $value = null;
         }
 
-        $this->value = $error ? null : $value;
+        $this->value = ($error === null) ? $value : null;
         $this->error = $error;
     }
 
@@ -113,25 +103,25 @@ final class Result
     {
         $this->maybeResolve();
 
-        return !$this->error && ($this->value !== null);
+        return ($this->error === null) && ($this->value !== null);
     }
 
     /**
      * @param mixed $compare
      * @return bool
      */
-    public function is($compare): bool
+    public function is(mixed $compare): bool
     {
         $this->maybeResolve();
 
-        return !$this->error && ($this->value === $compare);
+        return ($this->error === null) && ($this->value === $compare);
     }
 
     /**
      * @param mixed $compare
      * @return bool
      */
-    public function not($compare): bool
+    public function not(mixed $compare): bool
     {
         $this->maybeResolve();
 
@@ -143,20 +133,20 @@ final class Result
      * @param mixed $things
      * @return bool
      */
-    public function either($thing, ...$things): bool
+    public function either(mixed $thing, mixed ...$things): bool
     {
         $this->maybeResolve();
 
         array_unshift($things, $thing);
 
-        return !$this->error && in_array($this->value, $things, true);
+        return ($this->error === null) && in_array($this->value, $things, true);
     }
 
     /**
      * @param mixed $fallback
      * @return mixed
      */
-    public function unwrapOrFallback($fallback = null)
+    public function unwrapOrFallback(mixed $fallback = null): mixed
     {
         $this->maybeResolve();
 
@@ -166,11 +156,11 @@ final class Result
     /**
      * @return mixed
      */
-    public function unwrap()
+    public function unwrap(): mixed
     {
         $this->maybeResolve();
 
-        if ($this->error) {
+        if ($this->error !== null) {
             throw $this->error;
         }
 
@@ -196,13 +186,13 @@ final class Result
 
             $resolved = $value;
             $error = null;
-            while ($resolved instanceof Result && !$error) {
+            while (($resolved instanceof Result) && ($error === null)) {
                 $resolved->maybeResolve();
                 $error = $resolved->error;
                 $resolved = $resolved->value;
             }
 
-            if ($error) {
+            if ($error !== null) {
                 $this->error = $error;
                 $this->value = null;
 

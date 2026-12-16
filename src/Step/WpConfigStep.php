@@ -87,7 +87,7 @@ final class WpConfigStep implements FileCreationStep, BlockingStep
     public function targetPath(Paths $paths): string
     {
         /** @var string $dir */
-        $dir = $this->config[Config::WP_CONFIG_PATH]->unwrap();
+        $dir = $this->config->get(Config::WP_CONFIG_PATH)->unwrap();
 
         return "{$dir}/wp-config.php";
     }
@@ -100,33 +100,33 @@ final class WpConfigStep implements FileCreationStep, BlockingStep
     public function run(Config $config, Paths $paths): int
     {
         /** @var string $from */
-        $from = $this->config[Config::WP_CONFIG_PATH]->unwrap();
+        $from = $this->config->get(Config::WP_CONFIG_PATH)->unwrap();
         $wpParent = $paths->wpParent();
 
         $autoload = $paths->vendor('autoload.php');
 
-        $cacheEnv = $config[Config::CACHE_ENV]->unwrapOrFallback(true);
+        $cacheEnv = $config->get(Config::CACHE_ENV)->unwrapOrFallback(true);
 
         /** @var string $earlyHookFile */
-        $earlyHookFile = $config[Config::EARLY_HOOKS_FILE]->unwrapOrFallback('');
+        $earlyHookFile = $config->get(Config::EARLY_HOOKS_FILE)->unwrapOrFallback('');
         if ($earlyHookFile) {
             $earlyHookFile = $this->relPath("{$from}/index.php", $earlyHookFile, false);
         }
 
         /** @var string $envBootstrapDir */
-        $envBootstrapDir = $config[Config::ENV_BOOTSTRAP_DIR]->unwrapOrFallback('');
+        $envBootstrapDir = $config->get(Config::ENV_BOOTSTRAP_DIR)->unwrapOrFallback('');
         if ($envBootstrapDir) {
             $envBootstrapDir = $this->relPath($from, $paths->root($envBootstrapDir));
         }
 
         /** @var string $envDirName */
-        $envDirName = $config[Config::ENV_DIR]->unwrap();
+        $envDirName = $config->get(Config::ENV_DIR)->unwrap();
         $envDir = $paths->root($envDirName);
         $this->filesystem->createDir($envDir);
         $envRelDir = $this->relPath($from, $envDir);
         $rootRelDir = $this->relPath($from, $paths->root());
 
-        $register = $config[Config::REGISTER_THEME_FOLDER]->unwrapOrFallback(false);
+        $register = $config->get(Config::REGISTER_THEME_FOLDER)->unwrapOrFallback(false);
         ($register === OptionalStep::ASK) and $register = $this->askForRegister();
 
         $contentRelDir = $this->relPath($from, $paths->wpContent());
@@ -143,7 +143,7 @@ final class WpConfigStep implements FileCreationStep, BlockingStep
             'CACHE_ENV' => $cacheEnv ? '1' : '',
             'EARLY_HOOKS_FILE' => $earlyHookFile,
             'ENV_BOOTSTRAP_DIR' => $envBootstrapDir ?: $envRelDir,
-            'ENV_FILE_NAME' => $config[Config::ENV_FILE]->unwrapOrFallback('.env'),
+            'ENV_FILE_NAME' => $config->get(Config::ENV_FILE)->unwrapOrFallback('.env'),
             'WPSTARTER_PATH' => $compatMode ? $envRelDir : $rootRelDir,
             'ENV_REL_PATH' => $envRelDir,
             'REGISTER_THEME_DIR' => $register ? 'true' : 'false',

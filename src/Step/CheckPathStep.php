@@ -77,7 +77,7 @@ final class CheckPathStep implements BlockingStep, PostProcessStep
     public function run(Config $config, Paths $paths): int
     {
         /** @var string $envDir */
-        $envDir = $config[Config::ENV_DIR]->unwrapOrFallback() ?: $paths->root();
+        $envDir = $config->get(Config::ENV_DIR)->unwrapOrFallback() ?: $paths->root();
         if (strpos($envDir, $paths->wpParent()) === 0) {
             $this->envInWebRoot = $envDir;
         }
@@ -86,7 +86,7 @@ final class CheckPathStep implements BlockingStep, PostProcessStep
 
         $this->filesystem->createDir($wpContent);
         // no love for this, but https://core.trac.wordpress.org/ticket/31620 makes it necessary.
-        if ($config[Config::MOVE_CONTENT]->not(true) && $paths->wpContent()) {
+        if ($config->get(Config::MOVE_CONTENT)->not(true) && $paths->wpContent()) {
             $this->themeDir = $this->filesystem->createDir("{$wpContent}/themes");
             // missing plugins' dir isn't as serious as themes' dir, it causes a PHP warning.
             $this->filesystem->createDir("{$wpContent}/plugins");

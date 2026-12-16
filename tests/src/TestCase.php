@@ -16,6 +16,8 @@ use Composer\Config as ComposerConfig;
 use Composer\Package\RootPackage;
 use Composer\Util\Filesystem as ComposerFilesystem;
 use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
+use WeCodeMore\WpStarter\Config\Config;
+use WeCodeMore\WpStarter\Config\Validator;
 use WeCodeMore\WpStarter\Io\Io;
 use WeCodeMore\WpStarter\Util;
 
@@ -117,6 +119,16 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
             $extra,
             new ComposerFilesystem()
         );
+    }
+
+    /**
+     * @param array<string, mixed> $settings
+     */
+    final protected function factoryConfig(array $settings = [], ?Util\Paths $paths = null): Config
+    {
+        $validator = new Validator($paths ?? $this->factoryPaths(), new ComposerFilesystem());
+
+        return new Config($settings, $validator);
     }
 
     /**

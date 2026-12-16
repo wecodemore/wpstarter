@@ -52,7 +52,7 @@ final class FlushEnvCacheStep implements ConditionalStep
     public function allowed(Config $config, Paths $paths): bool
     {
         /** @var string $envDir */
-        $envDir = $config[Config::ENV_DIR]->unwrapOrFallback($paths->root());
+        $envDir = $config->get(Config::ENV_DIR)->unwrapOrFallback($paths->root());
         $envCacheFile = "{$envDir}/" . WordPressEnvBridge::CACHE_DUMP_FILE;
 
         return file_exists($envCacheFile);
@@ -66,7 +66,7 @@ final class FlushEnvCacheStep implements ConditionalStep
     public function run(Config $config, Paths $paths): int
     {
         /** @var string $envDir */
-        $envDir = $config[Config::ENV_DIR]->unwrapOrFallback($paths->root());
+        $envDir = $config->get(Config::ENV_DIR)->unwrapOrFallback($paths->root());
         $envCacheFile = "{$envDir}/" . WordPressEnvBridge::CACHE_DUMP_FILE;
 
         return $this->filesystem->remove($envCacheFile) ? self::SUCCESS : self::ERROR;

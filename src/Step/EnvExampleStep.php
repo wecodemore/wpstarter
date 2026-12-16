@@ -80,16 +80,16 @@ final class EnvExampleStep implements FileCreationStep, OptionalStep, Conditiona
      */
     public function allowed(Config $config, Paths $paths): bool
     {
-        if ($config[Config::ENV_EXAMPLE]->is(false)) {
+        if ($config->get(Config::ENV_EXAMPLE)->is(false)) {
             $this->reason = sprintf('disabled via "%s" configuration', Config::ENV_EXAMPLE);
 
             return false;
         }
 
         /** @var string $envFileName */
-        $envFileName = $config[Config::ENV_FILE]->unwrapOrFallback('.env');
+        $envFileName = $config->get(Config::ENV_FILE)->unwrapOrFallback('.env');
         /** @var string $envDir */
-        $envDir = $config[Config::ENV_DIR]->unwrapOrFallback($paths->root());
+        $envDir = $config->get(Config::ENV_DIR)->unwrapOrFallback($paths->root());
         $envFile = $this->filesystem->normalizePath("{$envDir}/{$envFileName}");
 
         if (is_file($paths->root($envFile))) {
@@ -110,7 +110,7 @@ final class EnvExampleStep implements FileCreationStep, OptionalStep, Conditiona
     public function targetPath(Paths $paths): string
     {
         /** @var string $envDir */
-        $envDir = $this->config[Config::ENV_DIR]->unwrap();
+        $envDir = $this->config->get(Config::ENV_DIR)->unwrap();
 
         return $this->filesystem->normalizePath("{$envDir}/.env.example");
     }
@@ -122,7 +122,7 @@ final class EnvExampleStep implements FileCreationStep, OptionalStep, Conditiona
      */
     public function askConfirm(Config $config, Io $io): bool
     {
-        if ($config[Config::ENV_EXAMPLE]->is(OptionalStep::ASK)) {
+        if ($config->get(Config::ENV_EXAMPLE)->is(OptionalStep::ASK)) {
             $lines = [
                 'Do you want to save .env.example file to',
                 'your project folder?',
@@ -142,7 +142,7 @@ final class EnvExampleStep implements FileCreationStep, OptionalStep, Conditiona
     public function run(Config $config, Paths $paths): int
     {
         /** @var string|bool $source */
-        $source = $this->config[Config::ENV_EXAMPLE]->unwrapOrFallback(false);
+        $source = $this->config->get(Config::ENV_EXAMPLE)->unwrapOrFallback(false);
         if (!$source) {
             return Step::NONE;
         }
