@@ -16,7 +16,6 @@ use WeCodeMore\WpStarter\ComposerPlugin;
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Io\Io;
 use WeCodeMore\WpStarter\Step\Step;
-use WeCodeMore\WpStarter\Step\WpCliCommandsStep;
 
 class SelectedStepsFactory
 {
@@ -409,7 +408,6 @@ class SelectedStepsFactory
      */
     private function factory(array $stepsToFactory, Locator $locator, Composer $composer): array
     {
-        $wpCliSteps = [];
         $factored = [];
 
         foreach ($stepsToFactory as $stepName => $stepClass) {
@@ -426,20 +424,7 @@ class SelectedStepsFactory
                 continue;
             }
 
-            // Make sure WP CLI steps goes at the end.
-            if (
-                is_a($stepClass, WpCliCommandsStep::class, true)
-                || ($stepName === WpCliCommandsStep::NAME)
-            ) {
-                $wpCliSteps[] = $step;
-                continue;
-            }
-
             $factored[] = $step;
-        }
-
-        foreach ($wpCliSteps as $wpCliStep) {
-            $factored[] = $wpCliStep;
         }
 
         return $factored;

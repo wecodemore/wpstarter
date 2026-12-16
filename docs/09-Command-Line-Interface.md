@@ -1,6 +1,6 @@
 ---
 title: Command-line Interface
-nav_order: 10
+nav_order: 9
 ---
 
 # Command-line Interface
@@ -57,10 +57,10 @@ Options:
 The first thing to notice is that it is possible to pass an array of step to run, by listing them after the command, for example:
 
 ```shell
-composer wpstarter publishcontentdev wpcli
+composer wpstarter publishcontentdev wpcliconfig
 ```
 
-In the example above only *"publishcontentdev"* and *"wpcli"* steps would be executed.
+In the example above only *"publishcontentdev"* and *"wpcliconfig"* steps would be executed.
 
 ### Skip ("opt-out" mode)
 
@@ -71,10 +71,10 @@ This is useful when the steps to skip are less than the steps to run.
 Note that when using this option, one or more step names are required. By running the command with only `--skip` but no step names, will make the command fail.
 
 ```shell
-composer wpstarter --skip publishcontentdev wpcli
+composer wpstarter --skip publishcontentdev wpcliconfig
 ```
 
-In the example above, WP starter would run all the default steps, plus all custom steps, but skipping both *"publishcontentdev"*, *"wpcli"* and also skipping any step listed in the `skip-steps` config.
+In the example above, WP starter would run all the default steps, plus all custom steps, but skipping both *"publishcontentdev"*, *"wpcliconfig"* and also skipping any step listed in the `skip-steps` config.
 
 ### Skip custom
 
@@ -120,16 +120,16 @@ Which means run all the default steps, plus the custom steps, no matter what is 
 Or can be used in combination with `--skip` and `--skip-custom`. For example:
 
 ```shell
-composer wpstarter --ignore-skip-config --skip wpcli
+composer wpstarter --ignore-skip-config --skip wpcliconfig
 ```
 
-means run all the default steps, plus the custom steps, but don't run *"wpcli"* step. Or even:
+means run all the default steps, plus the custom steps, but don't run *"wpcliconfig"* step. Or even:
 
 ```shell
-composer wpstarter --ignore-skip-config --skip-custom --skip wpcli
+composer wpstarter --ignore-skip-config --skip-custom --skip wpcliconfig
 ```
 
-which basically means run only all the default steps except just *"wpcli"*.
+which basically means run only all the default steps except just *"wpcliconfig"*.
 
 Note that this option does nothing when in *"opt-in"* mode: when a series of step to run are provided those are always run, so the  `skip-steps` config is already ignored.
 
@@ -200,7 +200,7 @@ and run the step on demand, ignoring the step when WP Starter runs after Compose
 Note that steps in  `command-steps` can be combined in "opt-in" mode with other steps, either default or custom. For example:
 
 ```shell
-composer wpstarter yarn wpcli step-one
+composer wpstarter yarn wpcliconfig step-one
 ```
 
 will run the three steps with no issue.
@@ -224,8 +224,7 @@ Can be used in combination with other flags like `--skip`, `--skip-custom`, and 
 - [WP Starter Configuration](04-WP-Starter-Configuration.md)
 - [WP Starter Steps](05-WP-Starter-Steps.md)
 - [A Commented Sample `composer.json`](06-A-Commented-Sample-Composer-Json.md)
-- [WP CLI Commands](07-WP-CLI-Commands.md)
-- [Custom Steps Development](08-Custom-Steps-Development.md)
-- [Settings Cheat Sheet](09-Settings-Cheat-Sheet.md)
+- [Custom Steps Development](07-Custom-Steps-Development.md)
+- [Settings Cheat Sheet](08-Settings-Cheat-Sheet.md)
 - ***Command-line Interface***
 

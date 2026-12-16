@@ -19,10 +19,9 @@ WP Starter is the easiest and fastest way to bootstrap WordPress sites entirely 
 - [WP Starter Configuration](04-WP-Starter-Configuration.md)
 - [WP Starter Steps](05-WP-Starter-Steps.md)
 - [A Commented Sample `composer.json`](06-A-Commented-Sample-Composer-Json.md)
-- [WP CLI Commands](07-WP-CLI-Commands.md)
-- [Custom Steps Development](08-Custom-Steps-Development.md)
-- [Settings Cheat Sheet](09-Settings-Cheat-Sheet.md)
-- [Command-line Interface](10-Command-Line-Interface.md)
+- [Custom Steps Development](07-Custom-Steps-Development.md)
+- [Settings Cheat Sheet](08-Settings-Cheat-Sheet.md)
+- [Command-line Interface](09-Command-Line-Interface.md)
 
 # System Requirements
 

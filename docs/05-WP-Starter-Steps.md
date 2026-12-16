@@ -38,7 +38,6 @@ The (current) list of default WP Starter steps is (in order of execution):
 | publishcontentdev | `ContentDevStep`       | optional              |
 | vcsignorecheck    | `VcsIgnoreCheckStep`   | create file, optional |
 | wpcliconfig       | `WpCliConfigStep`      | create file           |
-| wpcli             | `WpCliCommandsStep`    |                       |
 
 <sup>1</sup> All class names are in the namespace `\WeCodeMore\WpStarter\Step`.
 
@@ -300,25 +299,9 @@ The only setting that affects this step is the `wordpress-install-dir` specific 
 
 
 
-### `WpCliCommandsStep`
-
-WP Starter provides a way to run WP CLI commands right after WP Starter finishes its work successfully.
-
-There are several different ways to do this without using WP Starter at all. It could even be possible to add WP CLI commands to [Composer scripts](https://getcomposer.org/doc/articles/scripts.md) so that no more than `composer update` would be necessary to execute both WP Starter and WP CLI commands.
-
-However, by adding commands to WP Starter configuration WP Starter will ensure that WP CLI is available on the system.
-
-First of all, WP Starter will check if WP CLI has been required via Composer. If so, it will do nothing, as it is already available. If WP CLI is not found among installed packages, WP Starter looks for a `wp-cli.phar` in project root, and if even that is not found WP Starter will download the WP CLI phar and will verify it using the hash provided by WP CLI.
-
-It means that adding commands to WP Starter configuration requires the same effort as adding them to Composer scripts or to any other automation mechanism, but by using WP Starter it is possible to get installation of WP CLI "for free".
-
-The, [*WP CLI Commands* chapter](07-WP-CLI-Commands.md) describes how to setup WP Starter to run WP CLI commands and which WP Starter settings are involved.
-
-
-
 ## Add, replace or remove steps to run
 
-By default, WP Starter will run all the steps, even if some of them are skipped during runtime because conditions to run them are not met, for example the WP CLI commands step will not run if there are no commands to be run.
+By default, WP Starter will run all the steps, even if some of them are skipped during runtime because conditions to run them are not met, for example the dropins step will not run if there are no dropins to install.
 
 WP Starter allows to customize which step has to be run in different ways:
 
@@ -333,8 +316,7 @@ To skip some steps it is necessary to set the configuration `skip-steps` to an a
 ```json
 {
     "skip-steps": [
-        "index",
-        "wpcli"
+        "index"
     ]
 }
 ```
@@ -354,7 +336,7 @@ It must be a map of unique step names to step classes, for example:
 }
 ```
 
-For how to actually develop the step class please refer to [*"Custom Steps Development"* chapter](08-Custom-Steps-Development.md).
+For how to actually develop the step class please refer to [*"Custom Steps Development"* chapter](07-Custom-Steps-Development.md).
 
 ### Replacing default steps
 
@@ -409,7 +391,7 @@ Where:
     
     `$result` is meaningful only for the _post_ scripts. For _pre_ scripts it will always be `Step::NONE`. Please note that any check on this value should be done by a bitmask check and not direct comparison. In fact, it is possible that some "composed" steps, e. g. the "dropins" step, might return an integer equal to `Step::SUCCESS | Step::ERROR` meaning that it *partially* succeeded.
 - `$step` is the target step object, that is an instance of `\WeCodeMore\WpStarter\Step\Step`.
-- `$locator` is an instance of `WeCodeMore\WpStarter\Util\Locator` an object that provides instances of other objects parts of WP Starter. In the [*"Custom Steps Development"* chapter](08-Custom-Steps-Development.md) there are more details about this object.
+- `$locator` is an instance of `WeCodeMore\WpStarter\Util\Locator` an object that provides instances of other objects parts of WP Starter. In the [*"Custom Steps Development"* chapter](07-Custom-Steps-Development.md) there are more details about this object.
 - `$composer` is an instance of `Composer\Composer` the main Composer object.
 
 Besides the scripts for the *actual* steps, there are an additional couple of pre/post scripts: `pre-wpstarter` and `post-wpstarter`, that run respectively before any step starts and after all the steps are completed.
@@ -442,8 +424,7 @@ Can be used in combination with other flags like `--skip`, `--skip-custom`, and 
 - [WP Starter Configuration](04-WP-Starter-Configuration.md)
 - ***WP Starter Steps***
 - [A Commented Sample `composer.json`](06-A-Commented-Sample-Composer-Json.md)
-- [WP CLI Commands](07-WP-CLI-Commands.md)
-- [Custom Steps Development](08-Custom-Steps-Development.md)
-- [Settings Cheat Sheet](09-Settings-Cheat-Sheet.md)
-- [Command-line Interface](10-Command-Line-Interface.md)
+- [Custom Steps Development](07-Custom-Steps-Development.md)
+- [Settings Cheat Sheet](08-Settings-Cheat-Sheet.md)
+- [Command-line Interface](09-Command-Line-Interface.md)
 

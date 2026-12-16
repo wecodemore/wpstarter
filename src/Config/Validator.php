@@ -12,12 +12,10 @@ declare(strict_types=1);
 namespace WeCodeMore\WpStarter\Config;
 
 use Composer\Util\Filesystem as ComposerFilesystem;
-use Symfony\Component\Console\Input\StringInput;
 use WeCodeMore\WpStarter\Step\OptionalStep;
 use WeCodeMore\WpStarter\Util\DbChecker;
 use WeCodeMore\WpStarter\Util\Paths;
 use WeCodeMore\WpStarter\Util\WpVersion;
-use WeCodeMore\WpStarter\Cli;
 use WeCodeMore\WpStarter\Util\Filesystem;
 
 /**
@@ -235,127 +233,6 @@ class Validator
     public function validateDropinsOperation($value): Result
     {
         return $this->validateOperation(Config::DROPINS_OPERATION, $value);
-    }
-
-    /**
-     * Validate the WP CLI commands to execute.
-     *
-     * It is accepted either:
-     * - an array of WP CLI commands as they would be run in the terminal;
-     * - a string, that is a path to a PHP or JSON file. The file must return (if PHP) or contain
-     *   (if JSON) an array of WP CLI commands as they would be run in the terminal.
-     *
-     * @param mixed $value
-     * @return Result
-     */
-    public function validateWpCliCommands($value): Result
-    {
-        if (!$value) {
-            return Result::none();
-        }
-
-        $error = 'WP CLI commands must be either provided as array of commands, or path to a PHP '
-            . 'file returning the array, or path to a JSON file containing the array.';
-
-        if (is_string($value)) {
-            /** @var string|null $path */
-            $path = $this->validatePath($value)->unwrapOrFallback();
-
-            return $path
-                ? $this->validateWpCliCommandsListFile($path)
-                : Result::errored($error);
-        }
-
-        if (!is_array($value)) {
-            return Result::errored($error);
-        }
-
-        $commands = array_reduce(
-            $value,
-            function (array $commands, $command): array {
-                $command = $this->validateWpCliCommand($command);
-                $command->notEmpty() and $commands[] = $command->unwrap();
-
-                return $commands;
-            },
-            []
-        );
-
-        if (!$commands) {
-            return Result::errored($error);
-        }
-
-        return Result::ok($commands);
-    }
-
-    /**
-     * Validate a single WP CLI commands to execute.
-     *
-     * It is expected a string that is the command as it would be run in the terminal.
-     *
-     * @param mixed $value
-     * @return Result
-     */
-    public function validateWpCliCommand($value): Result
-    {
-        if (!$value) {
-            return Result::none();
-        }
-
-        if (!is_string($value)) {
-            return Result::errored('A WP CLI command must be a string.');
-        }
-
-        if (strpos($value, 'wp ') !== 0) {
-            return Result::errored('A WP CLI command must start with "wp ".');
-        }
-
-        $value = substr($value, 3) ?: '';
-        $hasPath = preg_match('~^(.+)(\-\-path=[^ ]+)(.+)?$~', $value, $matches);
-        $hasPath and $value = trim($matches[1] . $matches[3]);
-
-        return Result::ok((string)new StringInput($value));
-    }
-
-    /**
-     * Validate an array of files to be evaluated by WP CLI commands via `eval_file` command.
-     *
-     * It is expected an array of file paths, a single path in a string will be transparently
-     * converted to a one-item array.
-     *
-     * @param mixed $value
-     * @return Result
-     */
-    public function validateWpCliFiles($value): Result
-    {
-        if (!$value) {
-            return Result::none();
-        }
-
-        is_string($value) and $value = [$value];
-
-        if (!is_array($value)) {
-            return Result::errored('Files to be evaluated by WP CLI must be provided as array.');
-        }
-
-        $valid = [];
-        foreach ($value as $file) {
-            if (!is_array($file) && !is_string($file)) {
-                continue;
-            }
-
-            $data = is_array($file)
-                ? Cli\WpCliFileData::fromArray($file)
-                : Cli\WpCliFileData::fromPath($file);
-
-            $data->valid() and $valid[] = $data;
-        }
-
-        if (!$valid) {
-            return Result::errored('No valid file has been provided to be evaluated by WP CLI.');
-        }
-
-        return Result::ok($valid);
     }
 
     /**
@@ -793,62 +670,6 @@ class Validator
         }
 
         return $this->isValidEntityName($script);
-    }
-
-    /**
-     * Validate the path of a file containing WP CLI commands.
-     *
-     * It is expected a string, that is a path to a PHP or JSON file. The file must return (if PHP)
-     * or contain (if JSON) an array of WP CLI commands as they would be run in the terminal.
-     *
-     * @param mixed $value
-     * @return Result
-     */
-    private function validateWpCliCommandsListFile($value): Result
-    {
-        if ($value === null) {
-            return Result::none();
-        }
-
-        $error = 'WP CLI commands must be either provided as path to a PHP file returning an array '
-            . 'of commands or as path to a JSON file containing the array.';
-
-        $validPath = $this->validatePath($value);
-        if (!$validPath->notEmpty()) {
-            return Result::errored($error);
-        }
-
-        /** @var string $fullpath */
-        $fullpath = $validPath->unwrap();
-        if (!is_file($fullpath) || !is_readable($fullpath)) {
-            return Result::errored("{$error} {$fullpath} is not a file or is not readable.");
-        }
-
-        $extension = strtolower((string)pathinfo($fullpath, PATHINFO_EXTENSION));
-        $isJson = $extension === 'json';
-        if ($extension !== 'php' && !$isJson) {
-            return Result::errored($error);
-        }
-
-        if ($isJson) {
-            $data = @json_decode(file_get_contents($fullpath) ?: '', true);
-
-            return is_array($data) ? $this->validateWpCliCommands($data) : Result::errored($error);
-        }
-
-        $provider = function () use ($fullpath, $error): Result {
-            try {
-                $data = @include $fullpath;
-            } catch (\Throwable $throwable) {
-                return Result::errored("{$error} " . $throwable->getMessage());
-            }
-
-            return is_array($data)
-                ? $this->validateWpCliCommands($data)
-                : Result::errored($error);
-        };
-
-        return Result::promise($provider);
     }
 
     /**

@@ -18,7 +18,6 @@ use Composer\Config as ComposerConfig;
 use Composer\Util\HttpDownloader;
 use Composer\Util\RemoteFilesystem;
 use Symfony\Component\Process\ExecutableFinder;
-use Symfony\Component\Process\PhpExecutableFinder;
 use WeCodeMore\WpStarter\Env\WordPressEnvBridge;
 use WeCodeMore\WpStarter\Cli;
 use WeCodeMore\WpStarter\Config\Config;
@@ -35,11 +34,6 @@ final class Locator
     private $objects;
 
     /**
-     * @var string
-     */
-    private $php;
-
-    /**
      * @param Requirements $requirements
      * @param Composer $composer
      * @param ComposerIo $io
@@ -49,13 +43,6 @@ final class Locator
         Composer $composer,
         ComposerIo $io
     ) {
-
-        $php = (new PhpExecutableFinder())->find();
-        if (!$php) {
-            throw new \Exception('PHP executable not found.');
-        }
-
-        $this->php = $php;
 
         $this->objects = [
             Config::class => $requirements->config(),
@@ -244,24 +231,6 @@ final class Locator
     }
 
     /**
-     * @return Cli\PharInstaller
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
-     */
-    public function pharInstaller(): Cli\PharInstaller
-    {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new Cli\PharInstaller(
-                $this->io(),
-                $this->urlDownloader()
-            );
-        }
-
-        return $this->objects[__FUNCTION__];
-    }
-
-    /**
      * @return PackageFinder
      *
      * @psalm-suppress MixedReturnStatement
@@ -367,62 +336,6 @@ final class Locator
     {
         if (empty($this->objects[__FUNCTION__])) {
             $this->objects[__FUNCTION__] = new ExecutableFinder();
-        }
-
-        return $this->objects[__FUNCTION__];
-    }
-
-    /**
-     * @return Cli\PhpProcess
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
-     */
-    public function phpProcess(): Cli\PhpProcess
-    {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new Cli\PhpProcess(
-                $this->php,
-                $this->systemProcess()
-            );
-        }
-
-        return $this->objects[__FUNCTION__];
-    }
-
-    /**
-     * @return Cli\PhpToolProcessFactory
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
-     */
-    public function phpToolProcessFactory(): Cli\PhpToolProcessFactory
-    {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new Cli\PhpToolProcessFactory(
-                $this->paths(),
-                $this->io(),
-                new Cli\PharInstaller($this->io(), $this->urlDownloader()),
-                $this->packageFinder(),
-                $this->phpProcess()
-            );
-        }
-
-        return $this->objects[__FUNCTION__];
-    }
-
-    /**
-     * @return Cli\PhpToolProcess
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
-     */
-    public function wpCliProcess(): Cli\PhpToolProcess
-    {
-        if (empty($this->objects[__FUNCTION__])) {
-            $tool = new Cli\WpCliTool($this->config(), $this->urlDownloader(), $this->io());
-            $factory = $this->phpToolProcessFactory();
-            $this->objects[__FUNCTION__] = $factory->create($tool, $this->php);
         }
 
         return $this->objects[__FUNCTION__];

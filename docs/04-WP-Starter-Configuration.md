@@ -114,7 +114,6 @@ Regardless of whether any of the above WordPress core installers is used, **`wor
 - ***WP Starter Configuration***
 - [WP Starter Steps](05-WP-Starter-Steps.md)
 - [A Commented Sample `composer.json`](06-A-Commented-Sample-Composer-Json.md)
-- [WP CLI Commands](07-WP-CLI-Commands.md)
-- [Custom Steps Development](08-Custom-Steps-Development.md)
-- [Settings Cheat Sheet](09-Settings-Cheat-Sheet.md)
-- [Command-line Interface](10-Command-Line-Interface.md)
+- [Custom Steps Development](07-Custom-Steps-Development.md)
+- [Settings Cheat Sheet](08-Settings-Cheat-Sheet.md)
+- [Command-line Interface](09-Command-Line-Interface.md)

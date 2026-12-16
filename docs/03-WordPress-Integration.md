@@ -357,7 +357,7 @@ The above snippet represents the code for a section named _"CLEAN_UP"_.
 
 WP Starter ships an object called `WpConfigSectionEditor` that can be used to edit any of the section by appending, pre-pending, or replacing the section content. This is usually done in a custom step. 
 
-Detailed documentation about custom steps development is documented in the [*"Custom Steps Development"* chapter](08-Custom-Steps-Development.md), but what's important here is that using a code like this:
+Detailed documentation about custom steps development is documented in the [*"Custom Steps Development"* chapter](07-Custom-Steps-Development.md), but what's important here is that using a code like this:
 
 ```php
 /** @var WeCodeMore\WpStarter\Util\WpConfigSectionEditor $editor */
@@ -377,7 +377,7 @@ Besides `WpConfigSectionEditor::append()`, the object also has the `prepend`, `r
 
 Please note that the PHP code to append/prepend/replace is not checked in any way, so be sure that it is valid PHP code.
 
-An instance of `WpConfigSectionEditor` can be obtained via the `Locator` class, documentation for it is in the [*"Custom Steps Development"* chapter](08-Custom-Steps-Development.md).
+An instance of `WpConfigSectionEditor` can be obtained via the `Locator` class, documentation for it is in the [*"Custom Steps Development"* chapter](07-Custom-Steps-Development.md).
 
 
 
@@ -423,8 +423,7 @@ WP Starter extends the "Info" tab providing a way to look into WP Starter config
 - [WP Starter Configuration](04-WP-Starter-Configuration.md)
 - [WP Starter Steps](05-WP-Starter-Steps.md)
 - [A Commented Sample `composer.json`](06-A-Commented-Sample-Composer-Json.md)
-- [WP CLI Commands](07-WP-CLI-Commands.md)
-- [Custom Steps Development](08-Custom-Steps-Development.md)
-- [Settings Cheat Sheet](09-Settings-Cheat-Sheet.md)
-- [Command-line Interface](10-Command-Line-Interface.md)
+- [Custom Steps Development](07-Custom-Steps-Development.md)
+- [Settings Cheat Sheet](08-Settings-Cheat-Sheet.md)
+- [Command-line Interface](09-Command-Line-Interface.md)
 

@@ -1,6 +1,6 @@
 ---
 title: Custom Steps
-nav_order: 8
+nav_order: 7
 ---
 
 # Custom Steps Development
@@ -529,7 +529,7 @@ By using that object in combination with custom template folders that WP Starter
 
 ------
 
-**Next:** [Settings Cheat Sheet](09-Settings-Cheat-Sheet.md)
+**Next:** [Settings Cheat Sheet](08-Settings-Cheat-Sheet.md)
 
 ---
 
@@ -539,7 +539,6 @@ By using that object in combination with custom template folders that WP Starter
 - [WP Starter Configuration](04-WP-Starter-Configuration.md)
 - [WP Starter Steps](05-WP-Starter-Steps.md)
 - [A Commented Sample `composer.json`](06-A-Commented-Sample-Composer-Json.md)
-- [WP CLI Commands](07-WP-CLI-Commands.md)
 - ***Custom Steps Development***
-- [Settings Cheat Sheet](09-Settings-Cheat-Sheet.md)
-- [Command-line Interface](10-Command-Line-Interface.md)
+- [Settings Cheat Sheet](08-Settings-Cheat-Sheet.md)
+- [Command-line Interface](09-Command-Line-Interface.md)

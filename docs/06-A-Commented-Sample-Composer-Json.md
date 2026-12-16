@@ -81,7 +81,6 @@ For readability’s sake, WP Starter specific configuration will be placed in se
         "./public/wp-content/mu-plugins/batcache/advanced-cache.php",
         "./vendor/wpackagist-plugin/memcached/object-cache.php"
     ],
-    "wp-cli-commands": "./scripts/wp-cli-commands.php",
     "env-bootstrap-dir": "./config",
     "early-hook-file": "./bootstrap.php",
     "env-dir": "./env",
@@ -185,7 +184,7 @@ The official Composer repository, [Packagist](https://packagist.org/), is alread
 
  **`"extra.wpstarter"`** is the place for all the WP Starter configuration. However, WP Starter supports also a separate **`wpstarter.json`** file located at project root, and that is what we are using in our sample.
 
-The [*"Configuration"* chapter](04-WP-Starter-Configuration.md) has a detailed explanation on how that works and the [*"Settings Cheat Sheet"* chapter ](09-Settings-Cheat-Sheet.md) lists all the available WP Starter settings.
+The [*"Configuration"* chapter](04-WP-Starter-Configuration.md) has a detailed explanation on how that works and the [*"Settings Cheat Sheet"* chapter ](08-Settings-Cheat-Sheet.md) lists all the available WP Starter settings.
 
 Below there is the a step by step explanation of just the settings used in our sample `wpstarter.json`.
 
@@ -214,16 +213,6 @@ The package `"wpackagist-plugin/batcache"` will be placed in `./public/wp-conten
 In the same way, `"wpackagist-plugin/memcached"` will be placed in `./vendor/wpackagist-plugin/memcached/` but we need the `object-cache.php` it contains into the wp-content root.
 
 The `dropins` settings in our `wpstarter.json` sample is an array of dropin file paths that WP Starter has to place in the proper folder. By simply listing the source paths WP Starter will know what to do, and everything will be setup without any additional script or manual intervention.
-
-
-
-### `wp-cli-commands`
-
-There's an entire documentation chapter, [*"WP CLI Commands"*](07-WP-CLI-Commands.md), that explains the ins and outs of running WP CLI commands via WP Starter (and why it might be worth to do it) .
-
-So we are not going to explain the purpose of `wp-cli-commands` again here, we can just say that the file located at `./scripts/wp-cli-commands.php` will return an array of commands to be passed to WP CLI for execution.
-
-We don't have to worry about installing WP CLI: WP Starter will do that for us if needed.
 
 
 
@@ -275,7 +264,7 @@ When WP Starter finishes, if webroot is correctly pointing to `/public`, and the
 
 ------
 
-**Next:** [WP CLI Commands](07-WP-CLI-Commands.md)
+**Next:** [Custom Steps Development](07-Custom-Steps-Development.md)
 
 ---
 
@@ -285,7 +274,6 @@ When WP Starter finishes, if webroot is correctly pointing to `/public`, and the
 - [WP Starter Configuration](04-WP-Starter-Configuration.md)
 - [WP Starter Steps](05-WP-Starter-Steps.md)
 - ***A Commented Sample `composer.json`***
-- [WP CLI Commands](07-WP-CLI-Commands.md)
-- [Custom Steps Development](08-Custom-Steps-Development.md)
-- [Settings Cheat Sheet](09-Settings-Cheat-Sheet.md)
-- [Command-line Interface](10-Command-Line-Interface.md)
+- [Custom Steps Development](07-Custom-Steps-Development.md)
+- [Settings Cheat Sheet](08-Settings-Cheat-Sheet.md)
+- [Command-line Interface](09-Command-Line-Interface.md)

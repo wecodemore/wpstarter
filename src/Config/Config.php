@@ -38,7 +38,6 @@ final class Config implements \ArrayAccess
     public const ENV_DIR = 'env-dir';
     public const ENV_EXAMPLE = 'env-example';
     public const ENV_FILE = 'env-file';
-    public const INSTALL_WP_CLI = 'install-wp-cli';
     public const IS_COMPOSER_INSTALL = 'is-composer-install';
     public const IS_COMPOSER_UPDATE = 'is-composer-update';
     public const IS_WPSTARTER_COMMAND = 'is-wpstarter-command';
@@ -51,8 +50,6 @@ final class Config implements \ArrayAccess
     public const SKIP_DB_CHECK = 'skip-db-check';
     public const SKIP_STEPS = 'skip-steps';
     public const TEMPLATES_DIR = 'templates-dir';
-    public const WP_CLI_COMMANDS = 'wp-cli-commands';
-    public const WP_CLI_FILES = 'wp-cli-files';
     public const WP_CONFIG_PATH = 'wp-config-php-path';
     public const WP_VERSION = 'wp-version';
 
@@ -74,7 +71,6 @@ final class Config implements \ArrayAccess
         self::ENV_DIR => null,
         self::ENV_EXAMPLE => true,
         self::ENV_FILE => '.env',
-        self::INSTALL_WP_CLI => true,
         self::IS_COMPOSER_INSTALL => null,
         self::IS_WPSTARTER_COMMAND => null,
         self::IS_COMPOSER_UPDATE => null,
@@ -87,8 +83,6 @@ final class Config implements \ArrayAccess
         self::SKIP_DB_CHECK => false,
         self::SKIP_STEPS => null,
         self::TEMPLATES_DIR => null,
-        self::WP_CLI_COMMANDS => [],
-        self::WP_CLI_FILES => [],
         self::WP_VERSION => null,
     ];
 
@@ -110,7 +104,6 @@ final class Config implements \ArrayAccess
         self::ENV_DIR => 'validateDirName',
         self::ENV_EXAMPLE => 'validateBoolOrAskOrUrlOrPath',
         self::ENV_FILE => 'validateFileName',
-        self::INSTALL_WP_CLI => 'validateBool',
         self::IS_COMPOSER_INSTALL => 'validateBool',
         self::IS_COMPOSER_UPDATE => 'validateBool',
         self::IS_WPSTARTER_COMMAND => 'validateBool',
@@ -123,8 +116,6 @@ final class Config implements \ArrayAccess
         self::SCRIPTS => 'validateScripts',
         self::SKIP_DB_CHECK => 'validateBool',
         self::SKIP_STEPS => 'validateArray',
-        self::WP_CLI_COMMANDS => 'validateWpCliCommands',
-        self::WP_CLI_FILES => 'validateWpCliFiles',
         self::WP_VERSION => 'validateWpVersion',
     ];
 

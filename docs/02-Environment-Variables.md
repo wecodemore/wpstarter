@@ -206,7 +206,7 @@ It is also possible to clean environment cache on demand by running the command:
 composer wpstarter flush-env-cache
 ```
 
-(Read more about running specific steps via `wpstarter` command in the [*"Command-line interface"* chapter](10-Command-Line-Interface.md))
+(Read more about running specific steps via `wpstarter` command in the [*"Command-line interface"* chapter](09-Command-Line-Interface.md))
 
 There are several ways to prevent WP Starter to generate and use cached environment in first place.
 
@@ -245,10 +245,9 @@ add_filter('wpstarter.skip-cache-env', function ($skip, $envName) {
 - [WP Starter Configuration](04-WP-Starter-Configuration.md)
 - [WP Starter Steps](05-WP-Starter-Steps.md)
 - [A Commented Sample `composer.json`](06-A-Commented-Sample-Composer-Json.md)
-- [WP CLI Commands](07-WP-CLI-Commands.md)
-- [Custom Steps Development](08-Custom-Steps-Development.md)
-- [Settings Cheat Sheet](09-Settings-Cheat-Sheet.md)
-- [Command-line Interface](10-Command-Line-Interface.md)
+- [Custom Steps Development](07-Custom-Steps-Development.md)
+- [Settings Cheat Sheet](08-Settings-Cheat-Sheet.md)
+- [Command-line Interface](09-Command-Line-Interface.md)
 
 
 
