@@ -120,9 +120,9 @@ WP Starter will not proceed with other steps if this fails for any reason.
 
 ### `FlushEnvCacheStep`
 
-This step will clear the environment cache file if found. See [*"WordPress Integration"* chapter](03-WordPress-Integration.md) for more info about cached environment.
+This step clears the environment cache file, if found. See the [*"Environment Variables"* chapter](02-Environment-Variables.md#cached-environment) for more info about the cached environment.
 
-There are no configurations affecting this step.
+The only setting affecting this step is `env-dir`, because the cache file is saved in the same folder as the env file.
 
 
 
@@ -146,15 +146,17 @@ WP Starter also supports Composer packages containing *multiple* MU plugins. In 
 
 ### `EnvExampleStep`
 
-It is a quite standard practice for applications that support `.env` files to provide a `.env.example` file as a blueprint of the available configurations.
+It is fairly standard practice for applications that support `.env` files to provide a `.env.example` file as a blueprint of the available configuration.
 
-WP Starter ships with a template for such file that includes all the env var names that resemble WP configuration constants and this step copies that file into the project root folder.
+WP Starter ships with a template for such a file that includes all the env var names that match WP configuration constants, and this step copies that file, as `.env.example`, into the folder of the env file (the `env-dir` setting, by default the project root folder).
 
-The step outcome might actually change based on the `env-example` setting. By setting it to `false`, the step is entirely skipped. Moreover, the step is also skipped if an `.env` file is found, as it makes no sense providing an example for something that exists already.
+The step outcome changes based on the `env-example` setting. When it is set to `false`, the step is entirely skipped. Moreover, the step is also skipped if an `.env.example` or an `.env` file are found in that folder. When the `env-example` setting is `true`, WP Starter copies the template into the env file folder, and when the setting is `"ask"`, WP Starter asks the user before copying.
 
-When `env-example` setting is `true` WP Starter will copy the template in project root, and when the setting is `"ask"` WP Starter will ask the user before copying.
+The `env-example` setting can also be a path to copy the example file from, or even a URL to download it from. The latter is not recommended, because no security check is done on the downloaded file, so at the very least make sure to point to a trusted server and use HTTPS instead of plain HTTP.
 
-Finally, `env-example` setting can also be a path to copy the example file from, or even a URL from where to download it. This latter is not recommended, because no security check is done on the downloaded file, so make sure at least to point to a trusted server and use HTTPS instead of plain HTTP.
+When using the default template, the generated `.env.example` file will have random salt keys in it, which is recommended to set (see the [*"WordPress Integration"* chapter](03-WordPress-Integration.md)).
+
+Please note: the name of the `.env` file can be changed via the `env-file` configuration, but the example file is always named `.env.example`.
 
 
 

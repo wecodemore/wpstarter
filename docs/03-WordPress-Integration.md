@@ -310,6 +310,19 @@ If no environment variable with that name is found, WP Starter will calculate th
 This might be fine in many cases, but **setting `WP_HOME` is highly recommended** to avoid issues and to avoid calculating the home URL on every request.
 
 
+#### Salt keys
+
+WP Starter's `wp-config.php` contains hardcoded salt keys that are generated dynamically at every run, unless they are defined.
+While this approach is needed to ensure _some_ keys are defined, it could cause unintended side effects.
+First of all, the keys are part of a PHP file that is going to be deployed and committed to VCS. This is not ideal.
+Additionally, because keys are used for WP auth cookie generation, changing the keys invalidates any session of any logged-in user.
+Moreover, if the same file is used to deploy to multiple servers, every server will have different keys, which might yield unexpected results.
+Finally, some plugins use the salt keys to encrypt secrets in the DB. Changing the keys invalidates all secrets stored that way.
+For all these reasons, it is recommended to set the salt keys (`AUTH_KEY`, `SECURE_AUTH_KEY`, `LOGGED_IN_KEY`, `NONCE_KEY`, `AUTH_SALT`, `SECURE_AUTH_SALT`, `LOGGED_IN_SALT`, `NONCE_SALT`)
+in the environment (so WP Starter can define constants for them).
+The default `.env.example` file created by WP Starter contains keys that can be used, as they are randomly generated on file creation.
+If keys contained in such `.env.example` are used in an actual environment file, the `.env.example` should not be committed, or keys should be removed from it before committing.
+
 
 #### WP_ADMIN_COLOR
 
