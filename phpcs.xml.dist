@@ -1,0 +1,45 @@
+<?xml version="1.0"?>
+<ruleset>
+    <arg name="colors"/>
+    <arg value="sp"/>
+    <config name="testVersion" value="8.2-"/>
+
+    <rule ref="Syde-Extra"/>
+
+    <rule ref="Syde">
+        <exclude name="WordPress.WP"/>
+        <exclude name="WordPress.Security.EscapeOutput"/>
+        <exclude name="WordPress.Security.ValidatedSanitizedInput"/>
+        <exclude name="WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv"/>
+        <exclude name="WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_error_reporting"/>
+        <exclude name="WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler"/>
+        <exclude name="WordPress.PHP.NoSilencedErrors.Discouraged"/>
+        <exclude name="WordPress.DB.RestrictedFunctions"/>
+        <exclude name="WordPressVIPMinimum.Functions.StripTags"/>
+    </rule>
+
+    <rule ref="Syde.Functions.FunctionLength">
+        <exclude-pattern>*/tests/*</exclude-pattern>
+    </rule>
+    <rule ref="Syde.Classes.DisallowGetterSetter">
+        <exclude-pattern>*/tests/*</exclude-pattern>
+    </rule>
+
+    <rule ref="SlevomatCodingStandard.Files.TypeNameMatchesFileName">
+        <properties>
+            <property name="rootNamespaces" type="array">
+                <element key="src" value="WeCodeMore\WpStarter"/>
+                <element key="tests/src" value="WeCodeMore\WpStarter\Tests"/>
+                <element key="tests/unit" value="WeCodeMore\WpStarter\Tests\Unit"/>
+                <element key="tests/integration" value="WeCodeMore\WpStarter\Tests\Integration"/>
+            </property>
+        </properties>
+    </rule>
+
+    <exclude-pattern>*/vendor/*</exclude-pattern>
+
+    <file>./src</file>
+    <file>./tests/integration</file>
+    <file>./tests/src</file>
+    <file>./tests/unit</file>
+</ruleset>

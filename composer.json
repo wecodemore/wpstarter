@@ -43,7 +43,12 @@
     "require-dev": {
         "composer/composer": "^2.11.3",
         "mockery/mockery": "^1.6.15",
+        "phpcompatibility/php-compatibility": "^10@dev",
+        "phpstan/phpstan": "^2.4.0",
+        "phpstan/phpstan-mockery": "^2.0",
+        "phpstan/phpstan-strict-rules": "^2.1.3",
         "phpunit/phpunit": "^11.5.58",
+        "syde/phpcs": "^1.0.1",
         "symfony/process": "^7.4.24 || ^8.2.0"
     },
     "autoload": {
@@ -71,10 +76,18 @@
         }
     },
     "scripts": {
+        "cs": "@php ./vendor/squizlabs/php_codesniffer/bin/phpcs",
+        "sa": "@php ./vendor/phpstan/phpstan/phpstan",
         "test": "@php ./vendor/phpunit/phpunit/phpunit",
         "test:unit": "@php ./vendor/phpunit/phpunit/phpunit --testsuite=unit --no-coverage",
         "test:unit:coverage": "@php ./vendor/phpunit/phpunit/phpunit --testsuite=unit",
-        "test:integration": "@php ./vendor/phpunit/phpunit/phpunit --testsuite=integration --no-coverage"
+        "test:integration": "@php ./vendor/phpunit/phpunit/phpunit --testsuite=integration --no-coverage",
+        "qa": [
+            "@cs",
+            "@sa",
+            "@test:unit",
+            "@test:integration"
+        ]
     },
     "extra": {
         "class": "WeCodeMore\\WpStarter\\ComposerPlugin",

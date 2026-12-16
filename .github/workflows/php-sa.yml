@@ -1,0 +1,71 @@
+name: Static analysis
+
+on:
+    push:
+        paths:
+            - '**/workflows/php-sa.yml'
+            - '**.php'
+            - 'composer.*'
+            - 'phpstan.*'
+    pull_request:
+        paths:
+            - '**/workflows/php-sa.yml'
+            - '**.php'
+            - 'composer.*'
+            - 'phpstan.*'
+    workflow_dispatch:
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+permissions: { }
+
+jobs:
+
+    static-analysis:
+        name: "Static analysis: PHP ${{ matrix.php }} + Composer ${{ matrix.composer }}"
+        runs-on: ubuntu-latest
+
+        permissions:
+            contents: read
+
+        strategy:
+            matrix:
+                php: [ '8.2', '8.3', '8.4', '8.5', '8.6' ]
+                composer: [ '2.10', '2.11' ]
+
+        steps:
+            -   name: "Checkout code"
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+                with:
+                    persist-credentials: false
+
+            -   name: "Setup PHP for dependencies install"
+                uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+                with:
+                    php-version: ${{ matrix.php }}
+
+            -   name: "Update dependencies"
+                # Ignore advisories on composer for tests. We support at least last to minor versions of Composer
+                run: |
+                    composer config policy.advisories.ignore "composer/composer"
+                    composer remove composer/composer phpcompatibility/php-compatibility syde/phpcs --no-update
+                    composer require composer/composer:"${{ matrix.composer }}.*" --dev --no-interaction --no-update
+
+            -   name: "Install dependencies"
+                uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
+                with:
+                    dependency-versions: highest
+                    custom-cache-suffix: $(date -u "+%Y-%m")
+
+            -   name: "Setup PHP for execution (no Composer)"
+                uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+                with:
+                    php-version: ${{ matrix.php }}
+                    ini-values: zend.assertions=1, error_reporting=-1, display_errors=On, display_startup_errors=On
+                    coverage: 'none'
+                    tools: 'none'
+
+            -   name: Analize code
+                run: php ./vendor/phpstan/phpstan/phpstan

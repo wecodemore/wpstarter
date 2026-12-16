@@ -1,0 +1,21 @@
+includes:
+    - vendor/phpstan/phpstan-strict-rules/rules.neon
+    - vendor/phpstan/phpstan-mockery/extension.neon
+parameters:
+    level: 10
+    paths:
+        - src
+        - tests/integration
+        - tests/src
+        - tests/unit
+    strictRules:
+        disallowedShortTernary: false
+    ignoreErrors:
+        - identifier: property.readOnlyAssignNotInConstructor
+        - identifier: property.uninitializedReadonly
+        - identifier: missingType.iterableValue
+          path: tests/*
+        - identifier: missingType.generics
+          path: tests/*
+        - identifier: staticMethod.alreadyNarrowedType
+          path: tests/*
