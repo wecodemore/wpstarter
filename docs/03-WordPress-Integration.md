@@ -339,45 +339,72 @@ The gist of it is that `HTTP_X_FORWARDED_PROTO` is a server variable filled from
 
 ### Advanced customization of WP Starter `wp-config.php`
 
-All the features described above are applied via using a `wp-config.php` template that comes with WP Starter.
+All the features described above are applied via a `wp-config.php` template that comes with WP Starter.
 
-It is possible to have a completely custom template, but sometimes what it is desired is just a small customization, like adding a line of code. Using a custom template for that is not a good approach, because to have the same functionalities it would be necessary to copy the original template code, hence loosing all the improvements and fixes that newer versions of WP Starter could bring to the template.
+It is possible to have a completely custom template, but sometimes all that's needed is a small customization, like adding a line of code. Using a custom template for that is not a good approach, because keeping the same features would require copying the original template code, hence losing all the improvements and fixes that newer versions of WP Starter could bring to the template.
 
 This is why the WP Starter default `wp-config.php` template supports the concept of "sections".
 
-A section is a portion of the configuration file delimited with "labels" with braces, for example:
+A section is a portion of the configuration file delimited by "labels" with braces, for example:
 
 ```php
-CLEAN_UP : {
-    unset($envName, $envLoader, $cacheEnv);
-} #@@/CLEAN_UP
+BEFORE_BOOTSTRAP : {
+} #@@/BEFORE_BOOTSTRAP
 ```
 
-The above snippet represents the code for a section named _"CLEAN_UP"_.
+The above snippet represents the code for a section named _"BEFORE_BOOTSTRAP"_. This section is empty in the default template and is meant for custom code that runs right before WordPress is loaded.
 
-WP Starter ships an object called `WpConfigSectionEditor` that can be used to edit any of the section by appending, pre-pending, or replacing the section content. This is usually done in a custom step. 
+The sections in the default template are, in order of execution:
 
-Detailed documentation about custom steps development is documented in the [*"Custom Steps Development"* chapter](07-Custom-Steps-Development.md), but what's important here is that using a code like this:
+| Section               | What it does                                                                                                                 |
+|-----------------------|------------------------------------------------------------------------------------------------------------------------------|
+| `DEBUG_INFO_INIT`     | Initializes the data shown in the *Site Health* screen (see below).                                                          |
+| `ABSPATH`             | Defines `ABSPATH` and loads `wp-includes/plugin.php`.                                                                        |
+| `AUTOLOAD`            | Loads Composer autoload and defines `WPSTARTER_PATH` and `WPSTARTER_ENV_PATH` constants.                                     |
+| `WPS_GETENV_FUNCTION` | Declares the `wpstarter_getenv()` function.                                                                                  |
+| `ENV_VARIABLES`       | Loads env files (or the environment cache), defines constants, and loads the environment-specific PHP file.                  |
+| `KEYS`                | Defines WordPress authentication keys and salts, unless already defined.                                                     |
+| `DB_SETUP`            | Database defaults and `$table_prefix`.                                                                                       |
+| `EARLY_HOOKS`         | Loads the early hooks file.                                                                                                  |
+| `DEFAULT_ENV`         | Debug-related constants per environment type (see [*"Default environments"*](#default-environments) above).                 |
+| `SSL_FIX`             | Implements `WP_FORCE_SSL_FORWARDED_PROTO` (see [*"HTTPS behind load-balancers"*](#https-behind-load-balancers) above).       |
+| `URL_CONSTANTS`       | Defines `WP_HOME`, `WP_SITEURL`, `WP_CONTENT_DIR`, and `WP_CONTENT_URL`.                                                     |
+| `THEMES_REGISTER`     | Registers the default themes folder when the `register-theme-folder` setting is enabled.                                     |
+| `ADMIN_COLOR`         | Implements `WP_ADMIN_COLOR`.                                                                                                 |
+| `ENV_CACHE`           | Registers the "shutdown" function that dumps the environment cache.                                                          |
+| `DEBUG_INFO`          | Adds WP Starter information to the *Site Health* screen.                                                                     |
+| `BEFORE_BOOTSTRAP`    | Empty, meant for customization.                                                                                              |
+| `CLEAN_UP`            | Unsets the global variables used in the file.                                                                                |
+| `WP_CLI_HACK`         | Returns early when loaded by WP-CLI through the "loader" `wp-config.php`.                                                    |
+
+WP Starter ships an object called `WpConfigSectionEditor` that can be used to edit any section by appending, prepending, or replacing its content. This is usually done in a custom step that runs after the `wpconfig` step.
+
+Custom steps development is documented in detail in the [*"Custom Steps Development"* chapter](07-Custom-Steps-Development.md), but what's important here is that, using code like this:
 
 ```php
 /** @var WeCodeMore\WpStarter\Util\WpConfigSectionEditor $editor */
-$editor->append('CLEAN_UP', 'define("SOME_CONSTANT", TRUE);');
+$editor->append('BEFORE_BOOTSTRAP', 'define("SOME_CONSTANT", TRUE);');
 ```
 
-the section snippet above would become:
+the section snippet above would become something like:
 
 ```php
-CLEAN_UP : {
-    unset($envName, $envLoader, $cacheEnv);
+BEFORE_BOOTSTRAP : {
+# <A-1c5f3e8a...>
     define("SOME_CONSTANT", TRUE);
-} #@@/CLEAN_UP
+# </A-1c5f3e8a...>
+} #@@/BEFORE_BOOTSTRAP
 ```
 
-Besides `WpConfigSectionEditor::append()`, the object also has the `prepend`, `replace`, and `delete` methods, to, respectively, pre-pend, replace and delete the code in the given section.
+Appended and prepended code is wrapped in comments containing a hash of the code itself. Thanks to that, running the same `append()` or `prepend()` call more than once (e.g., every time WP Starter runs) does not add the same code again.
 
-Please note that the PHP code to append/prepend/replace is not checked in any way, so be sure that it is valid PHP code.
+Besides `WpConfigSectionEditor::append()`, the object also has the `prepend`, `replace`, and `delete` methods to, respectively, prepend, replace, and delete the code in the given section. Moreover, the `sectionContent` method returns the current code of the given section.
 
-An instance of `WpConfigSectionEditor` can be obtained via the `Locator` class, documentation for it is in the [*"Custom Steps Development"* chapter](07-Custom-Steps-Development.md).
+Section labels are case-insensitive, e.g., `$editor->append('before_bootstrap', ...)` works as well.
+
+Please note that the PHP code to append/prepend/replace is not checked in any way, so make sure it is valid.
+
+An instance of `WpConfigSectionEditor` can be obtained via the `Locator` class, which is documented in the [*"Custom Steps Development"* chapter](07-Custom-Steps-Development.md).
 
 
 

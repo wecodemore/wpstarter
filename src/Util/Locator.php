@@ -239,7 +239,8 @@ final class Locator
         if (empty($this->objects[__FUNCTION__])) {
             $this->objects[__FUNCTION__] = new WpConfigSectionEditor(
                 $this->paths(),
-                $this->composerFilesystem()
+                $this->composerFilesystem(),
+                $this->config()
             );
         }
 
