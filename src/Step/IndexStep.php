@@ -11,7 +11,10 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Step;
 
+use Composer\Util\Filesystem as ComposerFilesystem;
 use WeCodeMore\WpStarter\Config\Config;
+use WeCodeMore\WpStarter\Util\FileContentBuilder;
+use WeCodeMore\WpStarter\Util\Filesystem;
 use WeCodeMore\WpStarter\Util\Locator;
 use WeCodeMore\WpStarter\Util\Paths;
 
@@ -21,24 +24,13 @@ use WeCodeMore\WpStarter\Util\Paths;
  * Additional index.php is necessary to have WordPress in its own folder.
  * @see https://codex.wordpress.org/Giving_WordPress_Its_Own_Directory
  */
-final class IndexStep implements FileCreationStep, BlockingStep
+final readonly class IndexStep implements FileCreationStep, BlockingStep
 {
     public const NAME = 'index';
 
-    /**
-     * @var \WeCodeMore\WpStarter\Util\FileContentBuilder
-     */
-    private $builder;
-
-    /**
-     * @var \WeCodeMore\WpStarter\Util\Filesystem
-     */
-    private $filesystem;
-
-    /**
-     * @var \Composer\Util\Filesystem
-     */
-    private $composerFilesystem;
+    private FileContentBuilder $builder;
+    private Filesystem $filesystem;
+    private ComposerFilesystem $composerFilesystem;
 
     /**
      * @param Locator $locator

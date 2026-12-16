@@ -12,7 +12,10 @@ declare(strict_types=1);
 namespace WeCodeMore\WpStarter\Step;
 
 use WeCodeMore\WpStarter\Config\Config;
-use WeCodeMore\WpStarter\Util;
+use WeCodeMore\WpStarter\Util\FileContentBuilder;
+use WeCodeMore\WpStarter\Util\Filesystem;
+use WeCodeMore\WpStarter\Util\Locator;
+use WeCodeMore\WpStarter\Util\Paths;
 
 /**
  * Step that creates wp-cli.yml in project root.
@@ -20,24 +23,17 @@ use WeCodeMore\WpStarter\Util;
  * The automatically generated wp-cli-yml file will point the correct WordPress path, allowing
  * to run WP CLI commands from project root without having to pass the `--path` argument every time.
  */
-final class WpCliConfigStep implements FileCreationStep
+final readonly class WpCliConfigStep implements FileCreationStep
 {
     public const NAME = 'wpcliconfig';
 
-    /**
-     * @var Util\FileContentBuilder
-     */
-    private $builder;
+    private FileContentBuilder $builder;
+    private Filesystem $filesystem;
 
     /**
-     * @var Util\Filesystem
+     * @param Locator $locator
      */
-    private $filesystem;
-
-    /**
-     * @param Util\Locator $locator
-     */
-    public function __construct(Util\Locator $locator)
+    public function __construct(Locator $locator)
     {
         $this->builder = $locator->fileContentBuilder();
         $this->filesystem = $locator->filesystem();
@@ -52,37 +48,40 @@ final class WpCliConfigStep implements FileCreationStep
     }
 
     /**
-     * @param Util\Paths $paths
+     * @param Paths $paths
      * @return string
      */
-    public function targetPath(Util\Paths $paths): string
+    public function targetPath(Paths $paths): string
     {
         return $paths->root('/wp-cli.yml');
     }
 
     /**
      * @param Config $config
-     * @param Util\Paths $paths
+     * @param Paths $paths
      * @return bool
      */
-    public function allowed(Config $config, Util\Paths $paths): bool
+    public function allowed(Config $config, Paths $paths): bool
     {
         return true;
     }
 
     /**
      * @param Config $config
-     * @param Util\Paths $paths
+     * @param Paths $paths
      * @return int
      */
-    public function run(Config $config, Util\Paths $paths): int
+    public function run(Config $config, Paths $paths): int
     {
+        /** @var string $wpConfigDir */
+        $wpConfigDir = $config->get(Config::WP_CONFIG_PATH)->unwrapOrFallback($paths->root());
+
         $built = $this->builder->build(
             $paths,
             'wp-cli.yml',
             [
-                'WP_INSTALL_PATH' => $paths->relativeToRoot(Util\Paths::WP),
-                'WP_CONFIG_PATH' => $paths->root('wp-config.php'),
+                'WP_INSTALL_PATH' => $paths->relativeToRoot(Paths::WP),
+                'WP_CONFIG_PATH' => "{$wpConfigDir}/wp-config.php",
             ]
         );
 

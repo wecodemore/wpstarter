@@ -12,43 +12,32 @@ declare(strict_types=1);
 namespace WeCodeMore\WpStarter\Step;
 
 use WeCodeMore\WpStarter\Config\Config;
+use WeCodeMore\WpStarter\Io\Io;
+use WeCodeMore\WpStarter\Util\FileContentBuilder;
+use WeCodeMore\WpStarter\Util\Filesystem;
 use WeCodeMore\WpStarter\Util\Locator;
 use WeCodeMore\WpStarter\Util\Paths;
+use WeCodeMore\WpStarter\Util\Salter;
 
 /**
- * Step that generates and saves wp-config.php in webroot.
+ * Step that generates and saves wp-config.php in the "wp-config-php-path" folder.
  *
  * This could be seen as the "main" WP Starter step, because it allows WordPress to work by creating
  * a wp-config.php file that includes all the necessary configuration.
+ * The folder is the project root, and in that case, when root is not WP parent folder, a loader
+ * wp-config.php that requires the root one is also written in WP parent folder.
+ * In "compatibility mode" (a WP Starter wp-config.php already in WP parent folder that is not root)
+ * the folder is WP parent folder and no loader is needed.
  */
-final class WpConfigStep implements FileCreationStep, BlockingStep
+final readonly class WpConfigStep implements FileCreationStep, BlockingStep
 {
     public const NAME = 'wpconfig';
 
-    /**
-     * @var \WeCodeMore\WpStarter\Io\Io
-     */
-    private $io;
-
-    /**
-     * @var \WeCodeMore\WpStarter\Util\FileContentBuilder
-     */
-    private $builder;
-
-    /**
-     * @var \WeCodeMore\WpStarter\Util\Filesystem
-     */
-    private $filesystem;
-
-    /**
-     * @var \WeCodeMore\WpStarter\Util\Salter
-     */
-    private $salter;
-
-    /**
-     * @var Config
-     */
-    private $config;
+    private Io $io;
+    private FileContentBuilder $builder;
+    private Filesystem $filesystem;
+    private Salter $salter;
+    private Config $config;
 
     /**
      * @param Locator $locator
@@ -102,32 +91,34 @@ final class WpConfigStep implements FileCreationStep, BlockingStep
         /** @var string $from */
         $from = $this->config->get(Config::WP_CONFIG_PATH)->unwrap();
         $wpParent = $paths->wpParent();
-
         $autoload = $paths->vendor('autoload.php');
-
-        $cacheEnv = $config->get(Config::CACHE_ENV)->unwrapOrFallback(true);
+        $cacheEnv = (bool) $config->get(Config::CACHE_ENV)->unwrapOrFallback(true);
 
         /** @var string $earlyHookFile */
         $earlyHookFile = $config->get(Config::EARLY_HOOKS_FILE)->unwrapOrFallback('');
-        if ($earlyHookFile) {
+        if ($earlyHookFile !== '') {
             $earlyHookFile = $this->relPath("{$from}/index.php", $earlyHookFile, false);
         }
 
         /** @var string $envBootstrapDir */
         $envBootstrapDir = $config->get(Config::ENV_BOOTSTRAP_DIR)->unwrapOrFallback('');
-        if ($envBootstrapDir) {
+        if ($envBootstrapDir !== '') {
             $envBootstrapDir = $this->relPath($from, $paths->root($envBootstrapDir));
         }
 
+        // When "env-dir" is not set, `.env` is in project root.
         /** @var string $envDirName */
-        $envDirName = $config->get(Config::ENV_DIR)->unwrap();
+        $envDirName = $config->get(Config::ENV_DIR)->unwrapOrFallback('');
         $envDir = $paths->root($envDirName);
         $this->filesystem->createDir($envDir);
         $envRelDir = $this->relPath($from, $envDir);
         $rootRelDir = $this->relPath($from, $paths->root());
 
+        /** @var bool|"ask" $register */
         $register = $config->get(Config::REGISTER_THEME_FOLDER)->unwrapOrFallback(false);
-        ($register === OptionalStep::ASK) and $register = $this->askForRegister();
+        if ($register === OptionalStep::ASK) {
+            $register = $this->askForRegister();
+        }
 
         $contentRelDir = $this->relPath($from, $paths->wpContent());
         $contentRelUrlPath = $this->relPath($wpParent, $paths->wpContent());
@@ -135,8 +126,10 @@ final class WpConfigStep implements FileCreationStep, BlockingStep
         $wpRelUrlDir = $this->relPath($wpParent, $paths->wp());
 
         $target = $this->targetPath($paths);
-        $wpConfigLoaderPath = $paths->wpParent('wp-config.php');
-        $compatMode = $wpConfigLoaderPath === $target;
+        $wpConfigPath = $paths->wpParent('wp-config.php');
+        // When root is WP parent, wp-config.php is written there and needs no loader, but that is
+        // not compat mode: compat mode is wp-config.php in a WP parent that is not root.
+        $compatMode = ($wpConfigPath === $target) && ($paths->root() !== $wpParent);
 
         $vars = [
             'AUTOLOAD_PATH' => $this->relPath("{$from}/index.php", $autoload, false),
@@ -153,18 +146,7 @@ final class WpConfigStep implements FileCreationStep, BlockingStep
             'WP_SITEURL_RELATIVE' => $this->stripDot($wpRelUrlDir),
         ];
 
-        $allVars = array_merge($vars, $this->salter->keys());
-        $built = $this->builder->build($paths, 'wp-config.php', $allVars);
-
-        if (!$this->filesystem->writeContent($built, $target)) {
-            return self::ERROR;
-        }
-
-        if (!$compatMode) {
-            return $this->buildLoader($target, $wpConfigLoaderPath, $paths);
-        }
-
-        return self::SUCCESS;
+        return $this->writeFile($paths, $target, $wpConfigPath, $vars);
     }
 
     /**
@@ -181,6 +163,30 @@ final class WpConfigStep implements FileCreationStep, BlockingStep
     public function success(): string
     {
         return '<comment>wp-config.php</comment> saved successfully.';
+    }
+
+    /**
+     * @param Paths $paths
+     * @param string $target
+     * @param string $wpConfigPath
+     * @param array<string, mixed> $vars
+     * @return int
+     */
+    private function writeFile(Paths $paths, string $target, string $wpConfigPath, array $vars): int
+    {
+        $allVars = array_merge($vars, $this->salter->keys());
+
+        $built = $this->builder->build($paths, 'wp-config.php', $allVars);
+
+        if (!$this->filesystem->writeContent($built, $target)) {
+            return self::ERROR;
+        }
+
+        if ($wpConfigPath !== $target) {
+            return $this->buildLoader($target, $wpConfigPath, $paths);
+        }
+
+        return self::SUCCESS;
     }
 
     /**
@@ -218,8 +224,12 @@ final class WpConfigStep implements FileCreationStep, BlockingStep
     private function stripDot(string $path): string
     {
         $path = ltrim($path, '/');
-        strpos($path, './') === 0 and $path = (substr($path, 2) ?: '');
-        strpos($path, '../') === 0 and $path = dirname($path);
+        if (str_starts_with($path, './')) {
+            $path = (substr($path, 2) ?: '');
+        }
+        if (str_starts_with($path, '../')) {
+            $path = dirname($path);
+        }
 
         return $path;
     }

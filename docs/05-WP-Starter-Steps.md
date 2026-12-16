@@ -70,9 +70,9 @@ Considering that `templates-dir` could be any folder, and that WP Starter always
 
 ### `CheckPathStep`
 
-This task will check that the WP Starter is able to reach required paths. It will check that WordPress and WP content folder exist and that the Composer autoload file is found.
+This task checks that WP Starter is able to reach the required paths: that the WordPress and WP content folders exist and that the Composer autoload file is found.
 
-This ensures that subsequent steps will perform operations in the right paths. Moreover, it ensures that at the moment WP Starter is performing its steps Composer will have finished installing all dependencies.
+This ensures that subsequent steps will perform operations in the right paths. Moreover, it ensures that by the time WP Starter performs its steps, Composer has finished installing all dependencies.
 
 WP Starter will not proceed with other steps if this one fails.
 
@@ -80,39 +80,39 @@ WP Starter will not proceed with other steps if this one fails.
 
 ### `WpConfigStep`
 
-This is the main WP Starter step. It creates a `wp-config.php` that setups WordPress based on environment variables and adds WP Starter specific features as described in the [*"WordPress Integration"*  chapter](03-WordPress-Integration.md).
+This is the main WP Starter step. It creates a `wp-config.php` (by default in the project root, see the [*"WordPress Integration"* chapter](03-WordPress-Integration.md#where-wp-configphp-is-saved)) that sets up WordPress based on environment variables and adds WP Starter-specific features, as described in the [*"WordPress Integration"* chapter](03-WordPress-Integration.md).
 
-Just like any other step that builds a file, by overriding the template it is possible to have a completely different outcome. Anything in this documentation refers to the behavior of the file generated with the _default_ template.
+Just like any other step that builds a file, overriding the template makes it possible to have a completely different outcome. Everything in this documentation refers to the behavior of the file generated with the _default_ template.
 
-The settings involved in this steps are:
+The settings involved in this step are:
 
-- `cache-env` - When false (default is true) this  prevents the environment to be cached in a PHP file and instead always loaded on the fly. See the *"WordPress Integration"* chapter for more details.
-- `register-theme-folder` - When true the default themes (those shipped with WordPress package) folder will be registered via [`register_theme_directory`](https://developer.wordpress.org/reference/functions/register_theme_directory/) and so default themes will available in WordPress
-- `env-dir` and `env-file` - Via these two settings it is possible to load a different env file instead of the default `.env` located under project root.
-- `early-hook-file` - If a file path is provided via this setting WordPress will load the file very early, but after having "manually" loaded `plugin.php` so that it is possible to add callbacks to hooks fired very early. See the *"WordPress Integration"* chapter for more details.
-- `env-bootstrap-dir` - A custom directory where to look for environment-specific bootstrap files. Environment-specific bootstrap files are PHP files named after the current environment (set in the `WP_ENVIRONMENT_TYPE` env var) that are loaded very early (right after `plugin.php` is loaded by WP Starter) allowing to fine-tune WordPress for specific environments. See the *"WordPress Integration"* chapter for more details.
+- `cache-env` - When false (default is true), this prevents the environment from being cached in a PHP file, so it is always loaded on the fly. See the *"WordPress Integration"* chapter for more details.
+- `register-theme-folder` - When true, the folder of the default themes (those shipped with the WordPress package) will be registered via [`register_theme_directory`](https://developer.wordpress.org/reference/functions/register_theme_directory/), so default themes will be available in WordPress.
+- `env-dir` and `env-file` - These two settings make it possible to load a different env file instead of the default `.env` located under the project root.
+- `early-hook-file` - If a file path is provided via this setting, WordPress will load the file very early, but after WP Starter has "manually" loaded `plugin.php`, so that it is possible to add callbacks to hooks fired very early. See the *"WordPress Integration"* chapter for more details.
+- `env-bootstrap-dir` - A custom directory where to look for environment-specific bootstrap files. Environment-specific bootstrap files are PHP files named after the current WP Starter environment (the lowercased value of the first non-empty env var among `WP_ENV`, `WORDPRESS_ENV`, and `WP_ENVIRONMENT_TYPE`) that are loaded very early (right after `plugin.php` is loaded by WP Starter), allowing WordPress to be fine-tuned for specific environments. See the *"WordPress Integration"* chapter for more details.
 
 Besides these configurations, a few path-related settings in `composer.json` will affect this step as well:
 
-- [`vendor-dir`](https://getcomposer.org/doc/06-config.md#vendor-dir) Composer configuration will affect the step because it specifies where to look for the autoload file
-- `wordpress-install-dir` specific of [WordPress core installer](https://github.com/johnpbloch/wordpress-core-installer) will tell where WordPress `ABSPATH` is located
-- `wordpress-content-dir` will tell where content folder is located. This is used to declare the [`WP_CONTENT_DIR`](https://codex.wordpress.org/Determining_Plugin_and_Content_Directories#Constants) constant so that WordPress can correctly handle a content folder located outside WordPress core folder.
+- the [`vendor-dir`](https://getcomposer.org/doc/06-config.md#vendor-dir) Composer configuration affects the step because it specifies where to look for the autoload file.
+- `wordpress-install-dir`, specific to the [WordPress core installer](https://github.com/johnpbloch/wordpress-core-installer), tells where WordPress `ABSPATH` is located.
+- `wordpress-content-dir` tells where the content folder is located. This is used to declare the [`WP_CONTENT_DIR`](https://codex.wordpress.org/Determining_Plugin_and_Content_Directories#Constants) constant so that WordPress can correctly handle a content folder located outside the WordPress core folder.
 
 WP Starter will not proceed with other steps if this fails for any reason.
 
-The default `wp-config.php` template used by WP Starter supports "sections", that allow implementors to append/prepend/replace only *parts* of the generated `wp-config.php` without using a custom template. The [*"WordPress Integration"* chapter ](03-WordPress-Integration.md) documents for this feature.
+The default `wp-config.php` template used by WP Starter supports "sections", which allow implementors to append/prepend/replace only *parts* of the generated `wp-config.php` without using a custom template. The [*"WordPress Integration"* chapter](03-WordPress-Integration.md#advanced-customization-of-wp-starter-wp-configphp) documents this feature.
 
 
 
 ### `IndexStep`
 
-In a typical WP Starter powered installation, WordPress is not installed at the webroot, meaning that WordPress `ABSPATH` (the directory that contains `/wp-includes` and `/wp-admin`) is not the webroot.
+In a typical WP Starter-powered installation, WordPress is not installed at the webroot, meaning that the WordPress `ABSPATH` (the directory that contains `/wp-includes` and `/wp-admin`) is not the webroot.
 
-This is a fairly common setup even for installations not using WP Starter. There's a codex page that explain the approaches to [give WordPress its own directory.](https://codex.wordpress.org/Giving_WordPress_Its_Own_Directory)
+This is a fairly common setup even for installations not using WP Starter. There's a Codex page that explains the approaches to [give WordPress its own directory](https://codex.wordpress.org/Giving_WordPress_Its_Own_Directory).
 
-As described there, we need to create an `index.php` file located at webroot. This step does exactly that.
+As described there, we need to create an `index.php` file located at the webroot. This step does exactly that.
 
-The only setting affecting this step is the `wordpress-install-dir` which tells Composer where to place WordPress files and folders.
+The only setting affecting this step is `wordpress-install-dir`, which tells Composer where to place WordPress files and folders.
 
 WP Starter will not proceed with other steps if this fails for any reason.
 
@@ -296,9 +296,11 @@ There are two configurations that control this step:
 
 ### `WpCliConfigStep`
 
-This step automatically generates in the project root a [`wp-cli.yml`](https://make.wordpress.org/cli/handbook/config/#config-files) that only contains setting for the WordPress path, allowing WP CLI commands to be run on the project root, without the need to pass the `--path` argument every time (see WP CLI [documentation](https://make.wordpress.org/cli/handbook/config/#global-parameters)).
+This step automatically generates in the project root a [`wp-cli.yml`](https://make.wordpress.org/cli/handbook/config/#config-files) that contains the setting for the WordPress path, allowing WP-CLI commands to be run from the project root without passing the `--path` argument every time (see the WP-CLI [documentation](https://make.wordpress.org/cli/handbook/config/#global-parameters)).
 
-The only setting that affects this step is the `wordpress-install-dir` specific of [WordPress core installer](https://github.com/johnpbloch/wordpress-core-installer) which will tell where WordPress is located.
+The file also contains an `exec` setting that sets the `WP_CONFIG_PATH` environment variable to the path of the generated `wp-config.php`, so that WP-CLI uses it.
+
+The only setting that affects this step is `wordpress-install-dir`, specific to the [WordPress core installer](https://github.com/johnpbloch/wordpress-core-installer), which tells where WordPress is located.
 
 
 

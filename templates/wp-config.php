@@ -8,6 +8,8 @@
  * are required, you can get them from your web host.
  */
 
+declare(strict_types=1);
+
 use WeCodeMore\WpStarter\Env\WordPressEnvBridge;
 
 DEBUG_INFO_INIT: {
@@ -35,7 +37,7 @@ AUTOLOAD: {
     $debugInfo['autoload-path'] = [
         'label' => 'Autoload path',
         'value' => realpath(__DIR__ . '{{{AUTOLOAD_PATH}}}'),
-        'debug' => realpath(__DIR__ . '{{{AUTOLOAD_PATH}}}')
+        'debug' => realpath(__DIR__ . '{{{AUTOLOAD_PATH}}}'),
     ];
     $debugInfo['base-path'] = [
         'label' => 'Project root path',
@@ -257,7 +259,7 @@ URL_CONSTANTS : {
     }
 
     /** Set WordPress other URL / path constants not set via environment variables. */
-    defined('WP_SITEURL') or define('WP_SITEURL', rtrim(WP_HOME, '/') . '/{{{WP_SITEURL_RELATIVE}}}');
+    defined('WP_SITEURL') or define('WP_SITEURL', rtrim(WP_HOME, '/') . rtrim('/{{{WP_SITEURL_RELATIVE}}}', '/'));
     defined('WP_CONTENT_DIR') or define('WP_CONTENT_DIR', realpath(__DIR__ . '{{{WP_CONTENT_PATH}}}'));
     defined('WP_CONTENT_URL') or define('WP_CONTENT_URL', rtrim(WP_HOME, '/') . '/{{{WP_CONTENT_URL_RELATIVE}}}');
 } #@@/URL_CONSTANTS
@@ -291,7 +293,7 @@ ENV_CACHE : {
     /** On shutdown, we dump environment so that on subsequent requests we can load it faster */
     if ('{{{CACHE_ENV}}}' && $envLoader->isWpSetup()) {
         register_shutdown_function(
-            static function () use ($envLoader, $envType) {
+            static function () use ($envLoader, $envType): void {
                 $isLocal = $envType === 'local';
                 $isDevMode = defined('WP_DEVELOPMENT_MODE') && WP_DEVELOPMENT_MODE;
                 if (!apply_filters('wpstarter.skip-cache-env', $isLocal || $isDevMode, $envType)) {
@@ -324,16 +326,10 @@ CLEAN_UP : {
 } #@@/CLEAN_UP
 
 WP_CLI_HACK : {
-    if (defined('WP_STARTER_WP_CONFIG_PATH') && defined('WP_CLI') && \WP_CLI) {
+    if (defined('WP_STARTER_WP_CONFIG_PATH') && defined('WP_CLI') && WP_CLI) {
         return;
     }
 } #@@/WP_CLI_HACK
-
-###################################################################################################
-#  I've seen things you people wouldn't believe. Attack ships on fire off the shoulder of Orion.  #
-#                 I watched C-beams glitter in the dark near the Tannhäuser Gate.                 #
-#            All those moments will be lost in time, like tears in rain. Time to die.             #
-###################################################################################################
 
 /* That's all, stop editing! Happy blogging. */
 
