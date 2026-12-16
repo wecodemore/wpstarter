@@ -173,8 +173,8 @@ class SystemProcess
             $writeError = $ifVerbose ? 'writeErrorIfVerbose' : 'writeError';
             $lines = array_filter(array_map('rtrim', explode("\n", $buffer)));
             Process::ERR === $type
-                ? array_walk($lines, [$this->io, $writeError])
-                : array_walk($lines, [$this->io, $write]);
+                ? array_map([$this->io, $writeError], $lines)
+                : array_map([$this->io, $write], $lines);
         };
 
         return $this->printers[$key];

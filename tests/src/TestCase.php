@@ -16,6 +16,7 @@ use Composer\Config as ComposerConfig;
 use Composer\Package\RootPackage;
 use Composer\Util\Filesystem as ComposerFilesystem;
 use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
+use WeCodeMore\WpStarter\Io\Io;
 
 abstract class TestCase extends \PHPUnit\Framework\TestCase
 {
@@ -96,6 +97,15 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
     final protected function factoryComposerConfig(?string $root = null): ComposerConfig
     {
         return new ComposerConfig(false, $root ?? static::fixturesPath('paths-root'));
+    }
+
+    /**
+     * @param TestIo|null $composerIo
+     * @return Io
+     */
+    final protected function factoryIo(?TestIo $composerIo = null): Io
+    {
+        return new Io($composerIo ?? new TestIo());
     }
 
     /**
