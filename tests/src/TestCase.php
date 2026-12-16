@@ -17,6 +17,7 @@ use Composer\Package\RootPackage;
 use Composer\Util\Filesystem as ComposerFilesystem;
 use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
 use WeCodeMore\WpStarter\Io\Io;
+use WeCodeMore\WpStarter\Util;
 
 abstract class TestCase extends \PHPUnit\Framework\TestCase
 {
@@ -97,6 +98,25 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
     final protected function factoryComposerConfig(?string $root = null): ComposerConfig
     {
         return new ComposerConfig(false, $root ?? static::fixturesPath('paths-root'));
+    }
+
+    /**
+     * @param array<string, mixed>|null $extra
+     */
+    final protected function factoryPaths(?string $root = null, ?array $extra = null): Util\Paths
+    {
+        $root ??= static::fixturesPath('paths-root');
+        $extra ??= [
+            'wordpress-install-dir' => 'public/wp',
+            'wordpress-content-dir' => 'public/wp-content',
+        ];
+
+        return Util\Paths::withRoot(
+            $root,
+            $this->factoryComposerConfig($root),
+            $extra,
+            new ComposerFilesystem()
+        );
     }
 
     /**

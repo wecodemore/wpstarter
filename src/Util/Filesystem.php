@@ -19,8 +19,9 @@ use Composer\Util\Platform;
  *
  * @method string normalizePath(string $path)
  * @method string findShortestPath(string $from, string $to, bool $bothDirs = false)
+ * @method bool isAbsolutePath(string $path)
  */
-class Filesystem
+readonly class Filesystem
 {
     public const OP_AUTO = 'auto';
     public const OP_COPY = 'copy';
@@ -29,30 +30,25 @@ class Filesystem
     public const OPERATIONS = [self::OP_AUTO, self::OP_COPY, self::OP_SYMLINK, self::OP_NONE];
 
     /**
-     * @var ComposerFilesystem
-     */
-    private $filesystem;
-
-    /**
      * @param ComposerFilesystem $filesystem
      */
-    public function __construct(ComposerFilesystem $filesystem)
-    {
-        $this->filesystem = $filesystem;
+    public function __construct(
+        private ComposerFilesystem $filesystem
+    ) {
     }
 
     /**
      * @param string $name
-     * @param array $arguments
+     * @param array<mixed> $arguments
      * @return mixed
      */
-    public function __call(string $name, array $arguments = [])
+    public function __call(string $name, array $arguments = []): mixed
     {
         if (!method_exists($this->filesystem, $name)) {
             throw new \Error(sprintf('Call to undefined method %s::%s()', __CLASS__, $name));
         }
 
-        return $this->filesystem->{$name}(...$arguments);
+        return $this->filesystem->{$name}(...$arguments); // @phpstan-ignore method.dynamicName
     }
 
     /**
@@ -82,7 +78,7 @@ class Filesystem
             }
 
             return file_put_contents($targetPath, $content) !== false;
-        } catch (\Throwable $exception) {
+        } catch (\Throwable) {
             return false;
         }
     }
@@ -112,7 +108,7 @@ class Filesystem
     }
 
     /**
-     * Recursively copy all files from a directory to another.
+     * Recursively move all files from a directory to another.
      *
      * @param string $sourcePath
      * @param string $targetPath
@@ -150,7 +146,7 @@ class Filesystem
             }
 
             if (file_exists($linkPath) || $this->isLink($linkPath)) {
-                $this->filesystem->unlink($linkPath);
+                $this->removeLink($linkPath);
             }
 
             $isWindows = Platform::isWindows();
@@ -171,7 +167,7 @@ class Filesystem
             }
 
             return @symlink($targetPath, $linkPath);
-        } catch (\Throwable $exception) {
+        } catch (\Throwable) {
             return false;
         }
     }
@@ -188,7 +184,7 @@ class Filesystem
         }
 
         $realpath = realpath($sourcePath);
-        if (!$realpath) {
+        if ($realpath === false) {
             return false;
         }
 
@@ -210,17 +206,14 @@ class Filesystem
         }
 
         try {
-            switch ($operation) {
-                case Filesystem::OP_COPY:
-                    return is_file($source)
-                        ? $this->copyFile($source, $target)
-                        : $this->copyDir($source, $target);
-                case Filesystem::OP_SYMLINK:
-                    return $this->symlink($source, $target);
-                default:
-                    return $this->symlinkOrCopy($source, $target);
-            }
-        } catch (\Throwable $throwable) {
+            return match ($operation) {
+                self::OP_SYMLINK => $this->symlink($source, $target),
+                self::OP_COPY => is_file($source)
+                    ? $this->copyFile($source, $target)
+                    : $this->copyDir($source, $target),
+                default => $this->symlinkOrCopy($source, $target),
+            };
+        } catch (\Throwable) {
             return false;
         }
     }
@@ -241,12 +234,12 @@ class Filesystem
             }
 
             $parentDir = dirname($targetPath);
-            while ('.' !== $parentDir && !is_dir($parentDir)) {
+            while (($parentDir !== '.') && !is_dir($parentDir)) {
                 $parentDir = dirname($parentDir);
             }
 
             $stat = @stat($parentDir);
-            $permissions = $stat ? $stat['mode'] & 0007777 : 0755;
+            $permissions = is_array($stat) ? ($stat['mode'] & 0007777) : 0755;
 
             if (!@mkdir($targetPath, $permissions, true) && !is_dir($targetPath)) {
                 return false;
@@ -261,7 +254,7 @@ class Filesystem
             }
 
             return true;
-        } catch (\Throwable $throwable) {
+        } catch (\Throwable) {
             return false;
         }
     }
@@ -284,7 +277,7 @@ class Filesystem
             }
 
             return !file_exists($directory);
-        } catch (\Throwable $throwable) {
+        } catch (\Throwable) {
             return false;
         }
     }
@@ -308,13 +301,26 @@ class Filesystem
     {
         try {
             if ($this->isLink($path)) {
-                return $this->filesystem->unlink($path);
+                return $this->removeLink($path);
             }
 
             return !file_exists($path) || $this->filesystem->remove($path);
-        } catch (\Throwable $exception) {
+        } catch (\Throwable) {
             return false;
         }
+    }
+
+    /**
+     * Composer's `unlink()` can't remove Windows junctions, which `symlink()` creates for dirs.
+     *
+     * @param string $path
+     * @return bool
+     */
+    private function removeLink(string $path): bool
+    {
+        return $this->filesystem->isJunction($path)
+            ? $this->filesystem->removeJunction($path)
+            : $this->filesystem->unlink($path);
     }
 
     /**
@@ -327,7 +333,7 @@ class Filesystem
     {
         try {
             $sourcePath = realpath($sourcePath);
-            if (!$sourcePath || !is_file($sourcePath)) {
+            if (($sourcePath === false) || !is_file($sourcePath)) {
                 return false;
             }
 
@@ -343,7 +349,7 @@ class Filesystem
                 : $this->filesystem->rename($sourcePath, $targetPath);
 
             return file_exists($targetPath);
-        } catch (\Throwable $throwable) {
+        } catch (\Throwable) {
             return false;
         }
     }
@@ -358,7 +364,7 @@ class Filesystem
     {
         try {
             $sourcePath = realpath($sourcePath);
-            if (!$sourcePath || !is_dir($sourcePath)) {
+            if (($sourcePath === false) || !is_dir($sourcePath)) {
                 return false;
             }
 
@@ -381,7 +387,7 @@ class Filesystem
             }
 
             return $copy || !file_exists($sourcePath);
-        } catch (\Throwable $exception) {
+        } catch (\Throwable) {
             return false;
         }
     }

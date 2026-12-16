@@ -12,11 +12,10 @@ declare(strict_types=1);
 namespace WeCodeMore\WpStarter\Util;
 
 use Composer\Composer;
+use Composer\Factory;
 use Composer\IO\IOInterface as ComposerIo;
 use Composer\Util\Filesystem as ComposerFilesystem;
 use Composer\Config as ComposerConfig;
-use Composer\Util\HttpDownloader;
-use Composer\Util\RemoteFilesystem;
 use Symfony\Component\Process\ExecutableFinder;
 use WeCodeMore\WpStarter\Env\WordPressEnvBridge;
 use WeCodeMore\WpStarter\Cli;
@@ -150,31 +149,10 @@ final class Locator
     public function urlDownloader(): UrlDownloader
     {
         if (empty($this->objects[__FUNCTION__])) {
-            $factory = null;
-            if (method_exists(\Composer\Factory::class, 'createHttpDownloader')) {
-                $factory = [\Composer\Factory::class, 'createHttpDownloader'];
-            } elseif (method_exists(\Composer\Factory::class, 'createRemoteFilesystem')) {
-                $factory = [\Composer\Factory::class, 'createRemoteFilesystem'];
-            }
-
-            if (!$factory) {
-                throw new \Exception('Could not instantiate HttpDownloader');
-            }
-
-            $composerIo = $this->composerIo();
-
-            /**
-             * @var callable $factory
-             * @var HttpDownloader|RemoteFilesystem $client
-             */
-            $client = $factory($composerIo, $this->composerConfig());
-
-            $filesystem = $this->filesystem();
-            $verbose = $composerIo->isVerbose();
-
-            $this->objects[__FUNCTION__] = ($client instanceof HttpDownloader)
-                ? UrlDownloader::newV2($client, $filesystem, $verbose)
-                : UrlDownloader::newV1($client, $filesystem, $verbose);
+            $this->objects[__FUNCTION__] = new UrlDownloader(
+                Factory::createHttpDownloader($this->composerIo(), $this->composerConfig()),
+                $this->composerFilesystem()
+            );
         }
 
         return $this->objects[__FUNCTION__];

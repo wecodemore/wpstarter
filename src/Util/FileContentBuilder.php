@@ -18,23 +18,21 @@ namespace WeCodeMore\WpStarter\Util;
 class FileContentBuilder
 {
     /**
-     * Build a file content starting form a template and a set of replacement variables.
-     *
-     * @param  Paths $paths
-     * @param  string $template
-     * @param  array $vars
-     * @return string file content on success, false on failure
+     * @param Paths $paths
+     * @param string $template
+     * @param array<mixed> $vars
+     * @return string
      */
     public function build(Paths $paths, string $template, array $vars = []): string
     {
         $template = $paths->template($template);
 
-        if (!$template || !is_file($template) || !is_readable($template)) {
+        if (($template === '') || !is_file($template) || !is_readable($template)) {
             throw new \Exception("Can't build file from template {$template}: file not found.");
         }
 
         $templateContent = @file_get_contents($template);
-        if (!$templateContent) {
+        if (($templateContent === false) || ($templateContent === '')) {
             throw new \Exception("Can't build file from empty template {$template}.");
         }
 
@@ -42,26 +40,30 @@ class FileContentBuilder
     }
 
     /**
-     * @param  string $content
-     * @param  array $vars
+     * @param string $content
+     * @param array<mixed> $vars
      * @return string
      */
     public function render(string $content, array $vars): string
     {
-        $patterns = [];
-        $replacements = [];
-
         foreach ($vars as $key => $value) {
             if (!is_string($key) || !is_scalar($value)) {
                 continue;
             }
 
-            $patterns[] = "~\{{3}\s*{$key}\s*\}{3}~i";
-            $replacements[] = (string)$value;
+            $replacement = (string) $value;
+            $safeKey = preg_quote($key, '~');
+            // A callback, so that "$1" or "\1" in values are not backreferences.
+            $replaced = preg_replace_callback(
+                "~\{{3}\s*{$safeKey}\s*\}{3}~i",
+                static fn (): string => $replacement,
+                $content
+            );
+            if ($replaced !== null) {
+                $content = $replaced;
+            }
         }
 
-        $content = preg_replace($patterns, $replacements, $content);
-
-        return $content ?? '';
+        return $content;
     }
 }

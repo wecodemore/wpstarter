@@ -12,11 +12,15 @@ declare(strict_types=1);
 namespace WeCodeMore\WpStarter\Tests;
 
 use Composer;
+use Composer\Factory;
+use Composer\Util\Filesystem as ComposerFilesystem;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\HelperSet;
 use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Output\TestOutput;
+use WeCodeMore\WpStarter\Util\Paths;
+use WeCodeMore\WpStarter\Util\UrlDownloader;
 
 abstract class IntegrationTestCase extends \PHPUnit\Framework\TestCase
 {
@@ -84,6 +88,28 @@ abstract class IntegrationTestCase extends \PHPUnit\Framework\TestCase
     }
 
     /**
+     * @param string|null $cwd
+     * @param OutputInterface::VERBOSITY_* $verbosity
+     * @param string $input
+     * @param array $extra
+     * @return Paths
+     */
+    protected function factoryPaths(
+        ?string $cwd = null,
+        int $verbosity = OutputInterface::VERBOSITY_NORMAL,
+        string $input = '',
+        array $extra = []
+    ): Paths {
+
+        $config = $this->factoryComposerConfig($input, $verbosity, $cwd);
+        $filesystem = new Composer\Util\Filesystem();
+
+        return (($cwd ?? '') !== '')
+            ? Paths::withRoot($cwd, $config, $extra, $filesystem)
+            : new Paths($config, $extra, $filesystem);
+    }
+
+    /**
      * @param string $input
      * @param OutputInterface::VERBOSITY_* $verbosity
      * @param string|null $cwd
@@ -114,5 +140,19 @@ abstract class IntegrationTestCase extends \PHPUnit\Framework\TestCase
         $path = ((string) getenv('PACKAGE_PATH')) . '/composer.json';
 
         return Composer\Factory::create($this->factoryComposerIo(), $path, true);
+    }
+
+    /**
+     * @return UrlDownloader
+     */
+    protected function factoryUrlDownloader(): UrlDownloader
+    {
+        return new UrlDownloader(
+            Factory::createHttpDownloader(
+                $this->factoryComposerIo(),
+                $this->factoryComposerConfig()
+            ),
+            new ComposerFilesystem(),
+        );
     }
 }

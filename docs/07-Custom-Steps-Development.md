@@ -79,17 +79,17 @@ The most relevant methods of `Result` object are:
 
 ### Paths object
 
-The `Paths` object (fully qualified name `WeCodeMore\WpStarter\Util\Paths`) is an object wrapping the configuration for all relevant folders of the project.
+The `Paths` object (fully qualified name `WeCodeMore\WpStarter\Util\Paths`) wraps the configuration for all the relevant folders of the project.
 
-It has several methods, each for one path:
+It has several methods, one for each path:
 
 - `root()` - returns the project root folder
-- `vendor()` - returns the project Composer vendor folder, according to configuration in `composer.json` 
-- `bin()` - returns the project Composer in folder, according to configuration in `composer.json` 
-- `wp()` - returns the project WordPress folder, according to configuration in `composer.json` . This equals to `ABSPATH` when in WordPress context.
-- `wpParent()` - returns the path where `wp-config.php` is saved.
-- `wpContent()` - returns the project WordPress content folder (which contains plugin, themes...), according to configuration in `composer.json`.
-- `template()` - takes a `$filename` argument, and returns the full path of given file, searching in the WP Starter templates folder that can be customised in `composer.json` or `wpstarter.json`.
+- `vendor()` - returns the project Composer vendor folder, according to the configuration in `composer.json`
+- `bin()` - returns the project Composer bin folder, according to the configuration in `composer.json`
+- `wp()` - returns the project WordPress folder, according to the configuration in `composer.json`. This equals `ABSPATH` in the WordPress context.
+- `wpParent()` - returns the parent folder of the WordPress folder, which is usually the webroot, and where the WordPress `index.php` is saved. Note that `wp-config.php` is saved by default in the project root (see the [*"WordPress Integration"* chapter](03-WordPress-Integration.md#where-wp-configphp-is-saved)).
+- `wpContent()` - returns the project WordPress content folder (which contains plugins, themes...), according to the configuration in `composer.json`.
+- `template()` - takes a `$filename` argument and returns the full path of the given file, searching in the WP Starter templates folder, which can be customized in `composer.json` or `wpstarter.json`.
 
 **Each** of the methods accepts a relative path to be appended. For example, if `$paths->wpContent()` returns `/html/my-project/wp-content/` , than  `$paths->wpContent('plugins/plugin.php')`  will return `/html/my-content/plugins/plugin.php` . And so on.
 

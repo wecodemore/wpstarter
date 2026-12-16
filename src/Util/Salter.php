@@ -30,21 +30,14 @@ class Salter
         'NONCE_SALT',
     ];
 
-    /**
-     * @var string
-     */
-    private $chars;
+    private readonly string $chars;
+    private readonly int $max;
+
+    /** @var array<string, string>|null */
+    private array|null $result = null ;
 
     /**
-     * @var int
      */
-    private $max;
-
-    /**
-     * @var array<string, string>|null
-     */
-    private $result;
-
     public function __construct()
     {
         $this->chars = self::CHARS_1 . self::CHARS_2;
@@ -52,9 +45,7 @@ class Salter
     }
 
     /**
-     * @return array
-     *
-     * @psalm-assert array<string, string> $this->result
+     * @return array<non-falsy-string, non-falsy-string>
      */
     public function keys(): array
     {
@@ -64,13 +55,11 @@ class Salter
                 $this->result[$key] = $this->buildKey(64);
             }
         }
-
+        /** @var array<non-falsy-string, non-falsy-string> */
         return $this->result;
     }
 
     /**
-     * Build random key.
-     *
      * @param int $length
      * @return string
      */
@@ -80,7 +69,6 @@ class Salter
         while (strlen($key) < $length) {
             $key .= $this->chars[random_int(0, $this->max)];
         }
-
         return $key;
     }
 }
