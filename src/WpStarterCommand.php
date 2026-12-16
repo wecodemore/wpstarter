@@ -12,7 +12,6 @@ declare(strict_types=1);
 namespace WeCodeMore\WpStarter;
 
 use Composer\Command\BaseCommand;
-use Composer\Composer;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -20,9 +19,6 @@ use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use WeCodeMore\WpStarter\Util\SelectedStepsFactory;
 
-/**
- * Adds 'wpstarter' command to Composer.
- */
 final class WpStarterCommand extends BaseCommand
 {
     /**
@@ -33,6 +29,7 @@ final class WpStarterCommand extends BaseCommand
         $this
             ->setName('wpstarter')
             ->setDescription('Run WP Starter workflow.')
+            ->addUsage('wpstarter config [<key>]')
             ->addOption(
                 'skip',
                 null,
@@ -52,7 +49,7 @@ final class WpStarterCommand extends BaseCommand
                 'Ignore "skip-steps" config.'
             )
             ->addOption(
-                'list-steps',
+                'list',
                 null,
                 InputOption::VALUE_NONE,
                 'List available commands.'
@@ -68,20 +65,10 @@ final class WpStarterCommand extends BaseCommand
      * @param InputInterface $input
      * @param OutputInterface $output
      * @return int
-     *
-     * phpcs:disable Inpsyde.CodeQuality.ReturnTypeDeclaration
      */
-    protected function execute(InputInterface $input, OutputInterface $output)
+    protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        // phpcs:enable Inpsyde.CodeQuality.ReturnTypeDeclaration
-
-        /**
-         * @psalm-suppress DeprecatedMethod
-         * @var Composer $composer
-         */
-        $composer = method_exists($this, 'requireComposer')
-            ? $this->requireComposer(false, false)
-            : $this->getComposer(true, false);
+        $composer = $this->requireComposer(false, false);
 
         if ($composer->getPackage()->getType() === ComposerPlugin::EXTENSIONS_TYPE) {
             $this->writeError(
@@ -98,25 +85,11 @@ final class WpStarterCommand extends BaseCommand
             $plugin->setupAutoload();
             $plugin->activate($composer, $this->getIO());
 
-            $skip = $input->hasOption('skip')
-                && $input->getOption('skip');
-            $skipCustom = $input->hasOption('skip-custom')
-                && $input->getOption('skip-custom');
-            $ignoreSkipConfig = $input->hasOption('ignore-skip-config')
-                && $input->getOption('ignore-skip-config');
-            $list = $input->hasOption('list-steps')
-                && $input->getOption('list-steps');
+            [$flags, $selected, $isConfig] = $this->parseInput($input);
+            if ($isConfig) {
+                $plugin->readConfig(...$selected);
 
-            $flags = $list ? SelectedStepsFactory::MODE_LIST : SelectedStepsFactory::MODE_COMMAND;
-            $skip and $flags |= SelectedStepsFactory::MODE_OPT_OUT;
-            $skipCustom and $flags |= SelectedStepsFactory::SKIP_CUSTOM_STEPS;
-            $ignoreSkipConfig and $flags |= SelectedStepsFactory::IGNORE_SKIP_STEPS_CONFIG;
-
-            /** @var list<string> $selected */
-            $selected = (array)($input->getArgument('steps') ?: []);
-
-            if (($selected && !$skip) && $list) {
-                throw new \Error('The `--list-steps` flag can not be combined step names.');
+                return 0;
             }
 
             $plugin->run(new SelectedStepsFactory($flags, ...$selected));
@@ -130,13 +103,109 @@ final class WpStarterCommand extends BaseCommand
     }
 
     /**
+     * @param InputInterface $input
+     * @return array{int, list<string>, bool}
+     */
+    private function parseInput(InputInterface $input): array
+    {
+        /** @var list<string> $selected */
+        $selected = (array) ($input->getArgument('steps') ?: []);
+
+        if (($selected !== []) && in_array('config', array_map('strtolower', $selected), true)) {
+            return $this->parseConfigInput($input, $selected);
+        }
+
+        return $this->parseCommandInput($input, $selected);
+    }
+
+    /**
+     * @param InputInterface $input
+     * @param list<string> $selected
+     * @return array{int, list<string>, bool}
+     */
+    private function parseCommandInput(InputInterface $input, array $selected): array
+    {
+        $options = $this->readOptions($input);
+
+        $flags = $options['list']
+            ? SelectedStepsFactory::MODE_LIST
+            : SelectedStepsFactory::MODE_COMMAND;
+        if ($options['skip']) {
+            $flags |= SelectedStepsFactory::MODE_OPT_OUT;
+        }
+        if ($options['skip-custom']) {
+            $flags |= SelectedStepsFactory::SKIP_CUSTOM_STEPS;
+        }
+        if ($options['ignore-skip-config']) {
+            $flags |= SelectedStepsFactory::IGNORE_SKIP_STEPS_CONFIG;
+        }
+
+        if ((($selected !== []) && !$options['skip']) && $options['list']) {
+            throw new \Error('The `--list` flag can not be combined step names.');
+        }
+
+        if ($options['list'] && $options['skip'] && ($selected === [])) {
+            throw new \Error('The `--skip` flag requires one or more step names.');
+        }
+
+        return [$flags, $selected, false];
+    }
+
+    /**
+     * @param InputInterface $input
+     * @param list<string> $selected
+     * @return array{int, list<string>, bool}
+     */
+    private function parseConfigInput(InputInterface $input, array $selected): array
+    {
+        if (array_filter($this->readOptions($input), 'boolval') !== []) {
+            throw new \Error(
+                "The `config` sub-command can not be combined with any wpstarter flag."
+            );
+        }
+
+        if (count($selected) > 2) {
+            throw new \Error("The `config` sub-command only accepts zero or one argument.");
+        }
+
+        if (strtolower($selected[0]) !== 'config') {
+            throw new \Error("The `config` sub-command must be provided before its argument.");
+        }
+
+        array_shift($selected);
+
+        return [-1, $selected, true];
+    }
+
+    /**
+     * @param InputInterface $input
+     * @return array{"skip":bool, "skip-custom":bool, "ignore-skip-config":bool, "list": bool}
+     */
+    private function readOptions(InputInterface $input): array
+    {
+        $names = [
+            'skip',
+            'skip-custom',
+            'ignore-skip-config',
+            'list',
+        ];
+
+        $options = [];
+        foreach ($names as $name) {
+            $options[$name] = $input->hasOption($name) && (bool) $input->getOption($name);
+        }
+
+        return $options;
+    }
+
+    /**
      * @param OutputInterface $output
      * @param string $message
      * @return void
      */
     private function writeError(OutputInterface $output, string $message): void
     {
-        if (!$message) {
+        if (trim($message) === '') {
             return;
         }
         $words = explode(' ', $message);
@@ -144,7 +213,7 @@ final class WpStarterCommand extends BaseCommand
         $line = '';
         foreach ($words as $word) {
             if (strlen($line . $word) < 60) {
-                $line .= $line ? " {$word}" : $word;
+                $line .= ($line !== '') ? " {$word}" : $word;
                 continue;
             }
 
@@ -152,14 +221,18 @@ final class WpStarterCommand extends BaseCommand
             $line = $word;
         }
 
-        /** @var non-empty-list<string> $lines */
-        $line and $lines[] = "  {$line}  ";
-        $lenMax = max(array_map('strlen', $lines));
+        /** @var list<non-falsy-string> $lines */
+        if ($line !== '') {
+            $lines[] = "  {$line}  ";
+        }
+        $lenMax = ($lines === []) ? 0 : max(array_map('strlen', $lines));
         $empty = '<error>' . str_repeat(' ', $lenMax) . '</error>';
         $errors = ['', $empty];
         foreach ($lines as $line) {
             $lineLen = strlen($line);
-            ($lineLen < $lenMax) and $line .= str_repeat(' ', $lenMax - $lineLen);
+            if ($lineLen < $lenMax) {
+                $line .= str_repeat(' ', $lenMax - $lineLen);
+            }
             $errors[] = "<error>{$line}</error>";
         }
 

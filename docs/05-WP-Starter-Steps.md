@@ -448,12 +448,12 @@ The `$result` passed to `post-wpstarter` callbacks is always `Step::SUCCESS`, ev
 The command:
 
 ```shell
-composer wpstarter --list-steps
+composer wpstarter --list
 ```
 
-Does execute nothing, but lists all available steps, including custom, but excluding those disabled in config or explicitly passed using the `--skip` flag.
+executes nothing but lists all available steps, including custom ones, excluding those disabled in the configuration or explicitly passed using the `--skip` flag.
 
-Can be used in combination with other flags like `--skip`, `--skip-custom`, and `--ignore-skip-config`.
+It can be used in combination with other flags like `--skip`, `--skip-custom`, and `--ignore-skip-config`.
 
 ------
 

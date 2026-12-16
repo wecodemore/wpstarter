@@ -816,8 +816,8 @@ class StepsTest extends TestCase
         $locator = $this->factoryLocator($this->io, $this->config, $this->paths, $this->composer);
 
         return $commandMode
-            ? Steps::commandMode($locator, $this->composer)
-            : Steps::composerMode($locator, $this->composer);
+            ? Steps::partialMode($locator, $this->composer)
+            : Steps::fullMode($locator, $this->composer);
     }
 
     /**

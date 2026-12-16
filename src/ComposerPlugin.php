@@ -18,9 +18,9 @@ use Composer\EventDispatcher\EventSubscriberInterface;
 use Composer\Installer\PackageEvent;
 use Composer\IO\IOInterface;
 use Composer\Package\PackageInterface;
+use Composer\Plugin\Capability\CommandProvider;
 use Composer\Plugin\Capable;
 use Composer\Plugin\PluginInterface;
-use Composer\Plugin\Capability\CommandProvider;
 use Composer\Script\Event;
 use Composer\Util\Filesystem;
 
@@ -28,8 +28,7 @@ use Composer\Util\Filesystem;
  * Composer plugin class to run all the WP Starter steps on Composer install or update and also adds
  * 'wpstarter' command to allow doing same thing "on demand".
  *
- * @psalm-suppress MissingConstructor
- * phpcs:disable Inpsyde.CodeQuality.NoAccessors
+ * phpcs:disable Syde.Classes.DisallowGetterSetter
  */
 final class ComposerPlugin implements
     PluginInterface,
@@ -40,43 +39,17 @@ final class ComposerPlugin implements
     public const EXTRA_KEY = 'wpstarter';
     public const EXTENSIONS_TYPE = 'wpstarter-extension';
 
-    public const MODE_NONE = 0;
-    public const MODE_COMMAND = 1;
-    public const MODE_COMPOSER_INSTALL = 4;
-    public const MODE_COMPOSER_UPDATE = 8;
+    private static bool $autoload = false;
+    private readonly IOInterface $io;
+    private readonly Composer $composer;
+    private readonly Util\Locator $locator;
+    private readonly Util\RunMode $mode;
+
+    /** @var PackageInterface[] */
+    private array $updatedPackages = [];
 
     /**
-     * @var bool
-     */
-    private static $autoload = false;
-
-    /**
-     * @var IOInterface
-     */
-    private $io;
-
-    /**
-     * @var Composer
-     */
-    private $composer;
-
-    /**
-     * @var Util\Locator
-     */
-    private $locator;
-
-    /**
-     * @var int
-     */
-    private $mode = self::MODE_NONE;
-
-    /**
-     * @var PackageInterface[]
-     */
-    private $updatedPackages = [];
-
-    /**
-     * @return array<string, string>
+     * @return array<non-falsy-string, non-falsy-string>
      */
     public static function getSubscribedEvents(): array
     {
@@ -89,7 +62,7 @@ final class ComposerPlugin implements
     }
 
     /**
-     * @return array
+     * @return array<non-falsy-string, class-string<Step\Step>>
      */
     public static function defaultSteps(): array
     {
@@ -170,7 +143,7 @@ final class ComposerPlugin implements
             $package = $operation->getPackage();
         }
 
-        if ($package && ($package->getType() !== 'composer-plugin')) {
+        if (($package !== null) && ($package->getType() !== 'composer-plugin')) {
             $this->updatedPackages[] = $package;
         }
     }
@@ -181,7 +154,7 @@ final class ComposerPlugin implements
      */
     public function onAutorunBecauseInstall(Event $event): void
     {
-        $this->mode or $this->mode = self::MODE_COMPOSER_INSTALL;
+        $this->mode ??= Util\RunMode::ComposerInstall;
         $this->setupAutoload();
         if ($this->composer->getPackage()->getType() === self::EXTENSIONS_TYPE) {
             return;
@@ -196,20 +169,19 @@ final class ComposerPlugin implements
      */
     public function onAutorunBecauseUpdate(Event $event): void
     {
-        $this->mode = self::MODE_COMPOSER_UPDATE;
+        $this->mode ??= Util\RunMode::ComposerUpdate;
         $this->onAutorunBecauseInstall($event);
     }
 
     /**
      * @param Util\SelectedStepsFactory $factory
      * @return void
-     *
-     * phpcs:disable Inpsyde.CodeQuality.FunctionLength
      */
     public function run(Util\SelectedStepsFactory $factory): void
     {
-        // phpcs:enable Inpsyde.CodeQuality.FunctionLength
-        $this->mode or $this->mode = self::MODE_COMMAND;
+        $this->mode ??= $factory->isSelectedCommandMode()
+            ? Util\RunMode::SelectedStepsCommand
+            : Util\RunMode::GenericCommand;
 
         /*
          * Why two try/catch blocks: the 2nd `catch` relies on the Locator, that is built inside
@@ -217,22 +189,70 @@ final class ComposerPlugin implements
          */
 
         try {
-            $config = $this->prepareRun($factory);
+            $config = $this->prepareRun($this->mode);
         } catch (\Throwable $throwable) {
-            $print = function (string $line) {
-                $this->io->writeError(sprintf('  <fg=red>%s</>', trim($line)));
-            };
+            $this->handlePreRunError($throwable);
 
-            $this->io->write('');
-            $print($throwable->getMessage());
-            if ($this->io->isVerbose()) {
-                $this->io->write('');
-                array_map($print, explode("\n", $throwable->getTraceAsString()));
-            }
+            return;
+        }
 
-            if ($this->mode === self::MODE_COMMAND) {
-                exit(1);
+        $this->convertErrorsToExceptions();
+        $exit = 0;
+        $runner = null;
+
+        try {
+            $this->loadExtensions();
+            $isFullRun = $factory->isFullRun();
+            if ($isFullRun) {
+                $this->checkWp($config);
+                $this->logo();
             }
+            $this->compatibilityMode($config);
+            if ($factory->isListMode()) {
+                $factory->selectAndFactory($this->locator, $this->composer);
+
+                return;
+            }
+            if ($isFullRun) {
+                $this->checkDb($config);
+            }
+            $runner = $this->mode->isSelectedStepsCommand()
+                ? Step\Steps::partialMode($this->locator, $this->composer)
+                : Step\Steps::fullMode($this->locator, $this->composer);
+
+            $result = $runner
+                ->addStep(...$this->factoryStepsToRun($factory))
+                ->run($this->locator->config(), $this->locator->paths());
+
+            if (($result & Step\Step::ERROR) === Step\Step::ERROR) {
+                $exit = 1;
+            }
+        } catch (\Throwable $throwable) {
+            $exit = 1;
+            $this->handleRunError($throwable);
+        } finally {
+            restore_error_handler();
+            if (
+                ($this->mode->isCommand() === true)
+                || (($exit > 0) && ($runner?->hadBlockingStepFailure() ?? false))
+            ) {
+                exit($exit);
+            }
+        }
+    }
+
+    /**
+     * @param string ...$config
+     * @return void
+     */
+    public function readConfig(string ...$config): void
+    {
+        $this->mode ??= Util\RunMode::GenericCommand;
+
+        try {
+            $this->prepareRun($this->mode);
+        } catch (\Throwable $throwable) {
+            $this->handlePreRunError($throwable);
 
             return;
         }
@@ -242,92 +262,55 @@ final class ComposerPlugin implements
 
         try {
             $this->loadExtensions();
-            $isFullRun = $factory->isFullRun();
-
-            $isFullRun and $this->checkWp($config);
-
-            $isFullRun and $this->logo();
-            $this->compatibilityMode($config);
-
-            if ($factory->isListMode()) {
-                $factory->selectAndFactory($this->locator, $this->composer);
-
-                return;
-            }
-
-            $isFullRun and $this->checkDb($config);
-
-            $runner = $factory->isSelectedCommandMode()
-                ? Step\Steps::commandMode($this->locator, $this->composer)
-                : Step\Steps::composerMode($this->locator, $this->composer);
-
-            $runner
-                ->addStep(...$this->factoryStepsToRun($factory))
-                ->run($this->locator->config(), $this->locator->paths());
+            $printer = new ConfigPrinter($this->locator);
+            $printer->printConfig(...$config);
         } catch (\Throwable $throwable) {
             $exit = 1;
-
-            $lines = [$throwable->getMessage()];
-            if ($this->io->isVerbose()) {
-                $lines = explode("\n", $throwable->getTraceAsString());
-                array_unshift($lines, '');
-                array_unshift($lines, $throwable->getMessage());
-            }
-
-            $this->locator->io()->writeErrorBlock(...$lines);
+            $this->handleRunError($throwable);
         } finally {
             restore_error_handler();
-            if ($this->mode === self::MODE_COMMAND) {
+            if ($this->mode->isCommand() === true) {
                 exit($exit);
             }
         }
     }
 
     /**
-     * @param Util\SelectedStepsFactory $factory
+     * @param Util\RunMode $mode
      * @return Config\Config
-     * @throws \Exception
      */
-    private function prepareRun(Util\SelectedStepsFactory $factory): Config\Config
+    private function prepareRun(Util\RunMode $mode): Config\Config
     {
-        switch (true) {
-            case ($this->mode === self::MODE_COMPOSER_INSTALL):
-                $requirements = Util\Requirements::forComposerInstall(
-                    $this->composer,
-                    $this->io,
-                    new Filesystem(),
-                    ...$this->updatedPackages
-                );
-                break;
-            case ($this->mode === self::MODE_COMPOSER_UPDATE):
-                $requirements = Util\Requirements::forComposerUpdate(
-                    $this->composer,
-                    $this->io,
-                    new Filesystem(),
-                    ...$this->updatedPackages
-                );
-                break;
-            case ($factory->isSelectedCommandMode()):
-                $requirements = Util\Requirements::forSelectedStepsCommand(
-                    $this->composer,
-                    $this->io,
-                    new Filesystem()
-                );
-                break;
-            default:
-                $requirements = Util\Requirements::forGenericCommand(
-                    $this->composer,
-                    $this->io,
-                    new Filesystem()
-                );
-                break;
-        }
+        $requirements = match ($mode) {
+            Util\RunMode::ComposerInstall => Util\Requirements::forComposerInstall(
+                $this->composer,
+                $this->io,
+                new Filesystem(),
+                ...$this->updatedPackages
+            ),
+            Util\RunMode::ComposerUpdate => Util\Requirements::forComposerUpdate(
+                $this->composer,
+                $this->io,
+                new Filesystem(),
+                ...$this->updatedPackages
+            ),
+            Util\RunMode::SelectedStepsCommand => Util\Requirements::forSelectedStepsCommand(
+                $this->composer,
+                $this->io,
+                new Filesystem()
+            ),
+            Util\RunMode::GenericCommand => Util\Requirements::forGenericCommand(
+                $this->composer,
+                $this->io,
+                new Filesystem()
+            ),
+        };
 
         $config = $requirements->config();
 
-        /** @var string|null $autoload */
-        $autoload = $config->get(Config\Config::AUTOLOAD)->unwrapOrFallback();
-        if ($autoload && is_file($autoload)) {
+        /** @var string $autoload */
+        $autoload = $config->get(Config\Config::AUTOLOAD)->unwrapOrFallback('');
+        if (is_file($autoload)) {
             require_once $autoload;
         }
 
@@ -337,13 +320,57 @@ final class ComposerPlugin implements
     }
 
     /**
+     * @param \Throwable $throwable
+     * @return void
+     */
+    private function handlePreRunError(\Throwable $throwable): void
+    {
+        $print = function (string $line): void {
+            $this->io->writeError(sprintf('  <fg=red>%s</>', trim($line)));
+        };
+
+        $this->io->write('');
+        $print($throwable->getMessage());
+        if ($this->io->isVerbose()) {
+            $this->io->write('');
+            array_map($print, explode("\n", $throwable->getTraceAsString()));
+        }
+
+        if ($this->mode->isCommand() === true) {
+            exit(1);
+        }
+    }
+
+    /**
+     * @param \Throwable $throwable
+     * @return void
+     */
+    private function handleRunError(\Throwable $throwable): void
+    {
+        $lines = [$throwable->getMessage()];
+        if ($this->io->isVerbose()) {
+            $lines = explode("\n", $throwable->getTraceAsString());
+            array_unshift($lines, '');
+            array_unshift($lines, $throwable->getMessage());
+        }
+
+        $this->locator->io()->writeErrorBlock(...$lines);
+    }
+
+    /**
      * @return void
      */
     private function convertErrorsToExceptions(): void
     {
         set_error_handler(
-            static function (int $code, string $msg, string $file = '', int $line = 0) {
-                if ($file && $line) {
+            static function (int $code, string $msg, string $file = '', int $line = 0): bool {
+                $deprecation = E_DEPRECATED | E_USER_DEPRECATED;
+                // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+                if ((($code & error_reporting()) === 0) || (($code & $deprecation) !== 0)) {
+                    return false;
+                }
+
+                if (($file !== '') && ($line > 0)) {
                     $msg = rtrim($msg, '. ') . ", in {$file} line {$line}.";
                 }
 
@@ -351,6 +378,80 @@ final class ComposerPlugin implements
             },
             E_ALL
         );
+    }
+
+    /**
+     * @param Config\Config $config
+     * @return void
+     */
+    private function checkWp(Config\Config $config): void
+    {
+        $requireWp = $config->get(Config\Config::REQUIRE_WP)->not(false);
+        /** @var string $versionInConfig */
+        $versionInConfig = $config->get(Config\Config::WP_VERSION)->unwrapOrFallback('');
+        $wpVersion = '';
+        if ($requireWp) {
+            $wpVersionDiscover = new Util\WpVersion(
+                $this->locator->packageFinder(),
+                $this->locator->io(),
+                $versionInConfig
+            );
+            $wpVersion = $wpVersionDiscover->discover();
+        }
+
+        if (($wpVersion === '') && $requireWp) {
+            throw new \RuntimeException('WordPress is required but not found.');
+        }
+
+        // If WP version found and no version is in configs, let's set it with the finding.
+        if (($wpVersion !== '') && ($versionInConfig === '')) {
+            $config->set(Config\Config::WP_VERSION, $wpVersion);
+        }
+    }
+
+    /**
+     * @param Util\SelectedStepsFactory $factory
+     * @return Step\Step[]
+     */
+    private function factoryStepsToRun(Util\SelectedStepsFactory $factory): array
+    {
+        $steps = $factory->selectAndFactory($this->locator, $this->composer);
+        if ($steps === []) {
+            throw new \Exception($factory->lastFatalError() ?: 'Nothing to run.');
+        }
+
+        $error = $factory->lastError();
+        if ($error !== '') {
+            $io = $this->locator->io();
+            $io->writeError("\n{$error}\n");
+        }
+
+        return $steps;
+    }
+
+    /**
+     * @param string $namespace
+     * @param string $dir
+     * @return callable(string): void
+     */
+    private function psr4LoaderFor(string $namespace, string $dir): callable
+    {
+        // An empty namespace is a PSR-4 fallback dir, matching any class.
+        $namespace = trim($namespace, '\\');
+        $prefix = ($namespace === '') ? '' : "{$namespace}\\";
+        $dir = rtrim($dir, '/\\');
+
+        return static function (string $class) use ($prefix, $dir): void {
+            if (($prefix !== '') && (stripos($class, $prefix) !== 0)) {
+                return;
+            }
+
+            $relative = str_replace('\\', '/', substr($class, strlen($prefix)));
+            $file = "{$dir}/{$relative}.php";
+            if (is_file($file)) {
+                require_once $file;
+            }
+        };
     }
 
     /**
@@ -372,105 +473,77 @@ final class ComposerPlugin implements
     private function loadExtensionAutoload(PackageInterface $package): void
     {
         $autoload = $package->getExtra()['wpstarter-autoload'] ?? null;
-        if (!$autoload || !is_array($autoload)) {
+        if (($autoload === []) || !is_array($autoload)) {
             return;
         }
 
         $files = $autoload['files'] ?? [];
         $psr4 = $autoload['psr-4'] ?? [];
-        is_array($files) or $files = [];
-        is_array($psr4) or $psr4 = [];
-
-        if (!$files && !$psr4) {
+        if (!is_array($files)) {
+            $files = [];
+        }
+        if (!is_array($psr4)) {
+            $psr4 = [];
+        }
+        if (($files === []) && ($psr4 === [])) {
             return;
         }
 
         $packagePath = $this->locator->packageFinder()->findPathOf($package);
         $filesystem = $this->locator->composerFilesystem();
 
+        $this->registerExtensionPsr4Autoload($psr4, $filesystem, $packagePath);
+        $this->registerExtensionFilesAutoload($files, $filesystem, $packagePath);
+    }
+
+    /**
+     * @param array<mixed> $psr4
+     * @param Filesystem $filesystem
+     * @param string $path
+     * @return void
+     */
+    private function registerExtensionPsr4Autoload(
+        array $psr4,
+        Filesystem $filesystem,
+        string $path
+    ): void {
+
         foreach ($psr4 as $namespace => $dir) {
             if (!is_string($namespace) || !is_string($dir)) {
                 continue;
             }
-            $fullpath = $filesystem->normalizePath("{$packagePath}/{$dir}");
-            is_dir($fullpath) and spl_autoload_register(
-                $this->psr4LoaderFor(rtrim($namespace, '\\/'), $fullpath),
-                true,
-                true
-            );
-        }
-
-        foreach ($files as $file) {
-            if (is_string($file)) {
-                $fullpath = $filesystem->normalizePath("{$packagePath}/{$file}");
-                file_exists($fullpath) and require_once $fullpath;
+            $fullpath = $filesystem->normalizePath("{$path}/{$dir}");
+            if (is_dir($fullpath)) {
+                spl_autoload_register(
+                    $this->psr4LoaderFor(rtrim($namespace, '\\/'), $fullpath),
+                    true,
+                    true
+                );
             }
         }
     }
 
     /**
-     * @param Config\Config $config
+     * @param array<mixed> $files
+     * @param Filesystem $filesystem
+     * @param string $path
      * @return void
      */
-    private function checkWp(Config\Config $config)
-    {
-        $requireWp = $config->get(Config\Config::REQUIRE_WP)->not(false);
-        /** @var string $fallbackVer */
-        $fallbackVer = $config->get(Config\Config::WP_VERSION)->unwrapOrFallback('');
-        $wpVersion = '';
-        if ($requireWp) {
-            $wpVersionDiscover = new Util\WpVersion(
-                $this->locator->packageFinder(),
-                $this->locator->io(),
-                $fallbackVer
-            );
-            $wpVersion = $wpVersionDiscover->discover();
-        }
+    private function registerExtensionFilesAutoload(
+        array $files,
+        Filesystem $filesystem,
+        string $path
+    ): void {
 
-        if (!$wpVersion && $requireWp) {
-            throw new \RuntimeException('WordPress is required but not found.');
-        }
-
-        // If WP version found and no version is in configs, let's set it with the finding.
-        if ($wpVersion && !$fallbackVer) {
-            $config->set(Config\Config::WP_VERSION, $fallbackVer);
-        }
-    }
-
-    /**
-     * @param Util\SelectedStepsFactory $factory
-     * @return Step\Step[]
-     */
-    private function factoryStepsToRun(Util\SelectedStepsFactory $factory): array
-    {
-        $steps = $factory->selectAndFactory($this->locator, $this->composer);
-        if (!$steps) {
-            throw new \Exception($factory->lastFatalError() ?: 'Nothing to run.');
-        }
-
-        $error = $factory->lastError();
-        if ($error) {
-            $io = $this->locator->io();
-            $io->writeError("\n{$error}\n");
-        }
-
-        return $steps;
-    }
-
-    /**
-     * @param string $namespace
-     * @param string $dir
-     * @return callable(string): void
-     */
-    private function psr4LoaderFor(string $namespace, string $dir): callable
-    {
-        return static function (string $class) use ($namespace, $dir) {
-            if (stripos($class, $namespace) === 0) {
-                /** @psalm-ignore-falsable-return */
-                $file = substr(str_replace('\\', '/', $class), strlen($namespace));
-                require_once $dir . "{$file}.php";
+        foreach ($files as $file) {
+            if (($file === '') || !is_string($file)) {
+                continue;
             }
-        };
+            $fullpath = $filesystem->normalizePath("{$path}/{$file}");
+            if (file_exists($fullpath)) {
+                require_once $fullpath;
+            }
+        }
     }
 
     /**
@@ -532,13 +605,15 @@ LOGO;
     {
         $paths = $this->locator->paths();
         $root = $paths->root();
-        if ($config->get(Config\Config::WP_CONFIG_PATH)->is($root)) {
+        if (
+            $config->get(Config\Config::WP_CONFIG_PATH)->is($root)
+            || !$this->io->isVerbose()
+        ) {
             return;
         }
 
         $wpParent = $paths->wpParent();
-
-        $this->io->isVerbose() and $this->locator->io()->writeCommentBlock(
+        $this->locator->io()->writeCommentBlock(
             'WP Starter will write wp-config.php in',
             '"compatibility mode".',
             "That is, it will be written inside '{$wpParent}' where it was located "
