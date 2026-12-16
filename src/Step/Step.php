@@ -7,6 +7,8 @@
  * file that was distributed with this source code.
  */
 
+declare(strict_types=1);
+
 namespace WeCodeMore\WpStarter\Step;
 
 use WeCodeMore\WpStarter\Config\Config;
@@ -31,8 +33,8 @@ interface Step
     /**
      * Return true if the step is allowed, i.e. the run method have to be called or not
      *
-     * @param  \WeCodeMore\WpStarter\Config\Config $config
-     * @param  Paths $paths
+     * @param Config $config
+     * @param Paths $paths
      * @return bool
      */
     public function allowed(Config $config, Paths $paths): bool;
@@ -41,7 +43,7 @@ interface Step
      * Process the step.
      *
      * @param Config $config
-     * @param  Paths $paths Have to return one of the step constants.
+     * @param Paths $paths Have to return one of the step constants.
      * @return int
      */
     public function run(Config $config, Paths $paths): int;

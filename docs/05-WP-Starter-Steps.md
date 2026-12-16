@@ -16,7 +16,7 @@ nav_order: 5
 
 At its core, WP Starter is a command-line script that performs, in order, a set of tasks that are called **"steps"**.
 
-In WP starter code, a step is nothing more than a PHP class performing a specific operation.
+In WP Starter code, a step is nothing more than a PHP class performing a specific operation.
 
 
 
@@ -41,11 +41,12 @@ The (current) list of default WP Starter steps is (in order of execution):
 
 <sup>1</sup> All class names are in the namespace `\WeCodeMore\WpStarter\Step`.
 
-### Clarification on "Notes" above
+### Clarification on the "Notes" column above
 
-- "*blocking*" indicates a step that in case of failure will prevent WP Starter to proceed with subsequent steps.
-- "*create file*" indicates a step could create a file from a template.
-- "*optional*" indicates a step that (might) ask the user a confirmation before running
+- "*blocking*" indicates a step that, in case of failure, prevents WP Starter from proceeding with subsequent steps.
+- "*create file*" indicates a step that creates a file from a template. For these steps, if the file already exists, WP Starter checks the `prevent-overwrite` setting before running the step.
+- "*optional*" indicates a step that (might) ask the user for confirmation before running.
+- "*partial*" indicates a step that processes several items and can partially succeed (see [*"Extending steps via scripts"*](#extending-steps-via-scripts) below).
 
 
 
@@ -358,16 +359,16 @@ For example:
 
 ## Extending steps via scripts
 
-Before and after each step WP Starter allow users to run "scripts", which are nothing else than PHP callbacks (because of limitation of JSON, only plain PHP functions or class static methods are supported).
+Before and after each step, WP Starter allows users to run "scripts", which are nothing more than PHP callbacks (because of JSON limitations, only plain PHP functions or static class methods are supported).
 
-The scripts to be run has to be added to the `scripts` WP Starter setting, which must be a map from scripts slugs to an array of fully-qualified callback names.
+The scripts to run must be added to the `scripts` WP Starter setting, which must be a map from script slugs to arrays of fully qualified callback names.
 
-Slug must be composed with a prefix that is `pre-` (which means "before") or `post-` (which means "after") followed by the target step slug (custom steps works as well).
+A slug must be composed of a `pre-` (meaning "before") or `post-` (meaning "after") prefix, followed by the target step slug (custom steps work as well).
 
 ```json
 {
     "scripts": {
-        "pre-build-wpconfig": [
+        "pre-wpconfig": [
             "MyCompany\\MyProject\\Scripts::beforeWpConfigStep",
             "AnotherCompany\\AnotherProject\\beforeWpConfigStep"
         ],
@@ -378,7 +379,7 @@ Slug must be composed with a prefix that is `pre-` (which means "before") or `po
 }
 ```
 
-The function signature for the scripts callback must be:
+The function signature for script callbacks must be:
 
 ```php
 function (int $result, Step $step, Locator $locator, Composer $composer);
@@ -386,19 +387,35 @@ function (int $result, Step $step, Locator $locator, Composer $composer);
 
 Where:
 
-- `$result` is an integer that can be compared with `WeCodeMore\WpStarter\Step\Step` class constants: 
+- `$result` is an integer that can be compared with `WeCodeMore\WpStarter\Step\Step` class constants:
     - `Step::ERROR` - the step failed
     - `Step::SUCCESS` - the step succeeded or was executed
     - `Step::NONE` - the step was not executed/skipped
     
-    `$result` is meaningful only for the _post_ scripts. For _pre_ scripts it will always be `Step::NONE`. Please note that any check on this value should be done by a bitmask check and not direct comparison. In fact, it is possible that some "composed" steps, e. g. the "dropins" step, might return an integer equal to `Step::SUCCESS | Step::ERROR` meaning that it *partially* succeeded.
-- `$step` is the target step object, that is an instance of `\WeCodeMore\WpStarter\Step\Step`.
-- `$locator` is an instance of `WeCodeMore\WpStarter\Util\Locator` an object that provides instances of other objects parts of WP Starter. In the [*"Custom Steps Development"* chapter](07-Custom-Steps-Development.md) there are more details about this object.
-- `$composer` is an instance of `Composer\Composer` the main Composer object.
+    `$result` is meaningful only for _post_ scripts. For _pre_ scripts, it is always `Step::NONE`. Please note that any check on this value should use a bitmask check, not a direct comparison. In fact, some "composed" steps, e.g., the "dropins" step, might return an integer equal to `Step::SUCCESS | Step::ERROR`, meaning they *partially* succeeded.
+- `$step` is the target step object, an instance of `\WeCodeMore\WpStarter\Step\Step`.
+- `$locator` is an instance of `WeCodeMore\WpStarter\Util\Locator`, an object that provides instances of other WP Starter objects. The [*"Custom Steps Development"* chapter](07-Custom-Steps-Development.md) has more details about this object.
+- `$composer` is an instance of `Composer\Composer`, the main Composer object.
 
-Besides the scripts for the *actual* steps, there are an additional couple of pre/post scripts: `pre-wpstarter` and `post-wpstarter`, that run respectively before any step starts and after all the steps are completed.
+Pre scripts only run if the step is going to run (e.g., they don't run when the step's conditions are not met or the user declined to run an optional step). Post scripts run after the step has run, whatever its result.
 
-For this "special" couple of scripts, the step object passed as a second parameter will be an instance of `WeCodeMore\WpStarter\Step\Steps` that is a sort of "steps runner" which implements `Step` interface as well. This is especially interesting for the `pre-wpstarter` script, because callbacks attached to that script use the passed `Steps` object and call its `Steps::addStep()` / `Steps::removeStep()` methods, adding or removing steps "on the fly".
+### Halting steps from scripts
+
+The value returned by script callbacks is ignored, unless it is an instance of `WeCodeMore\WpStarter\Step\ScriptHaltSignal`. That object can be obtained via one of its static constructors, all accepting a "reason" string that WP Starter prints:
+
+- `ScriptHaltSignal::haltStep($reason)` - when returned by a *pre* script, the step is not run and the remaining scripts for the same step are not run.
+- `ScriptHaltSignal::haltStepContinuePropagation($reason)` - when returned by a *pre* script, the step is not run, but the remaining *pre* scripts for the same step still run.
+- `ScriptHaltSignal::stopPropagation($reason)` - the remaining scripts (*pre* or *post*) for the same step are not run, but the step itself runs.
+
+Halting a step has no effect when returned by *post* scripts (the step already ran), but `haltStep` still stops the remaining scripts. The same is true for `pre-wpstarter` scripts (see below): they can't prevent the steps from running. Note that a halted step does not count as a failed step, so subsequent steps are run anyway.
+
+### WP Starter scripts
+
+Besides the scripts for the *actual* steps, there is an additional pair of pre/post scripts, `pre-wpstarter` and `post-wpstarter`, that run, respectively, before any step starts and after all the steps are completed.
+
+For this "special" pair of scripts, the step object passed as the second parameter is an instance of `WeCodeMore\WpStarter\Step\Steps`, a sort of "steps runner" that implements the `Step` interface as well. This is especially interesting for the `pre-wpstarter` script, because callbacks attached to it can call the `Steps::addStep()` / `Steps::removeStep()` methods of the passed `Steps` object, adding or removing steps "on the fly".
+
+The `$result` passed to `post-wpstarter` callbacks is always `Step::SUCCESS`, even if some steps failed. Moreover, `post-wpstarter` scripts don't run at all if a "blocking" step failed.
 
 
 

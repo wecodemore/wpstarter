@@ -7,6 +7,8 @@
  * file that was distributed with this source code.
  */
 
+declare(strict_types=1);
+
 namespace WeCodeMore\WpStarter\Step;
 
 use WeCodeMore\WpStarter\Config\Config;
@@ -23,12 +25,11 @@ interface OptionalStep extends Step
      * Ask a confirmation and return result.
      *
      * To actually display the question on screen, use `$io->confirm()`.
-     *
-     * @see \WeCodeMore\WpStarter\Io\Io::askConfirm()
-     *
-     * @param  \WeCodeMore\WpStarter\Config\Config $config
-     * @param  \WeCodeMore\WpStarter\Io\Io $io
+     * @param  Config $config
+     * @param  Io $io
      * @return bool
+     *
+     * @see Io::askConfirm()
      */
     public function askConfirm(Config $config, Io $io): bool;
 

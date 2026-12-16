@@ -29,7 +29,7 @@ Moreover, if we write custom steps integrated in WP Starter (and so also in Comp
 
 ## The interface
 
-A custom WP Starter step is nothing more than a class implementing `WeCodeMore\WpStarter\Step\Step` interface, that is quite simple having just four methods:
+A custom WP Starter step is nothing more than a class implementing the `WeCodeMore\WpStarter\Step\Step` interface, which is quite simple, having just five methods:
 
 ```php
 interface Step
@@ -50,15 +50,35 @@ interface Step
 }
 ```
 
-- `name()` has just to return a name for the step. This should be with all lowercase and without spaces or special characters. Doing so it would be possible to use the WP Starter command to programmatically run this step.
-- `success()` and `error()` has to return feedback message for the user in case the command execution was either successful or not.
-- `allowed() ` must return true if the step should be run. For example, a step that will copy a file will return false in this method if the source file is not found.
-- `run()` is where the actual execution of the step happen. This method is never called if `allowed() ` returns false, so if some checks are done in that method, there's no need to perform those again or to manually call `allowed()` inside `run()`.
-  The method should return one the interface constants `Step::SUCCESS` or `Step::ERROR` depending on the step being successful or not. `Step::NONE` should be returned if the step is aborted for any reason without an outcome that can be either considered successful or erroneous.
+- `name()` just has to return a name for the step. It should be all lowercase, without spaces or special characters, so that the WP Starter command can be used to run this step programmatically. The name must match the key used for the step in the `custom-steps` (or `command-steps`) setting; otherwise, WP Starter will not run the step and will print an error. The word `'config'` is reserved and can not be used as step name.
+- `success()` and `error()` have to return a feedback message for the user, depending on whether the step execution was successful or not.
+- `allowed()` must return true if the step should be run. For example, a step that copies a file will return false in this method if the source file is not found.
+- `run()` is where the actual execution of the step happens. This method is never called if `allowed()` returns false, so if some checks are done in that method, there's no need to perform them again or to manually call `allowed()` inside `run()`.
+  The method should return one of the interface constants, `Step::SUCCESS` or `Step::ERROR`, depending on whether the step was successful. `Step::NONE` should be returned if the step is aborted for any reason without an outcome that can be considered either successful or erroneous.
 
 The first three methods are very simple and pretty much logicless.
 
-The last two methods receive the same parameters. Those are objects that provide information about WP Starter and Composer configuration to inform the methods' logic.
+The last two methods receive the same parameters: objects that provide information about the WP Starter and Composer configuration to inform the methods' logic.
+
+### Constructor
+
+WP Starter instantiates step classes by passing two arguments to the constructor: an instance of the WP Starter `Locator` object (see below) and the `Composer\Composer` object. So the constructor of a step class should look like this:
+
+```php
+public function __construct(\WeCodeMore\WpStarter\Util\Locator $locator, \Composer\Composer $composer)
+```
+
+Having no constructor, or a constructor that only accepts the `Locator`, works as well. If the constructor throws an exception, the step is not run and WP Starter prints an error.
+
+### Other step interfaces
+
+Besides `Step`, WP Starter ships other interfaces (all in the `WeCodeMore\WpStarter\Step` namespace, and all extending `Step`) that a step class can implement to obtain specific behaviors:
+
+- `FileCreationStep` - for steps that create a file. See [*"An example step"*](#an-example-step) below.
+- `BlockingStep` - a "marker" interface (no additional methods): when a step implementing it fails, WP Starter does not run the subsequent steps.
+- `OptionalStep` - for steps that might ask the user for confirmation before running. Its `askConfirm(Config $config, Io $io): bool` method is called before running the step, and if it returns `false`, the step is skipped and the message returned by its `skipped(): string` method is printed. `askConfirm()` is not called when steps are explicitly selected via the `wpstarter` command (see the [*"Command-line Interface"* chapter](09-Command-Line-Interface.md)).
+- `ConditionalStep` - for steps that might not run because of some condition. When `allowed()` returns `false`, the message returned by its `conditionsNotMet(): string` method is used to tell the user why the step did not run.
+- `PostProcessStep` - for steps that need to do something after *all* the steps have run. Its `postProcess(Io $io): void` method is called after all the steps have run, even if the step itself did not run (e.g., because its `allowed()` method returned `false`), but not if a "blocking" step failed.
 
 ### Config object
 
