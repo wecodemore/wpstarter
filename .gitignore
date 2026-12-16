@@ -4,3 +4,4 @@
 /phpunit.xml
 /tests/fixtures/paths-root/wp-config.php
 .phpunit.result.cache
+/.phpunit.cache/
