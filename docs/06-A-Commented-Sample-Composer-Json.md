@@ -242,7 +242,9 @@ The [*"WordPress Integration"* chapter](03-WordPress-Integration#early-hook-file
 
 ### `db-check`
 
-By default, when WP Starter founds database credentials in the environment, it checks for the database to be reachable. By setting this configuration to `health` we are telling WP Starter to do a more advanced health check using `mysqlcheck` binary. 
+By default, when WP Starter finds database credentials in the environment, it checks that the database is reachable. By setting this configuration to `health`, we are telling WP Starter to do a more advanced health check using the `mysqlcheck` binary.
+
+The `mysqlcheck` binary must be available on the system; otherwise, WP Starter prints an error. The database credentials (including host, port or socket from `DB_HOST`) are passed to `mysqlcheck` safely escaped. A failed health check is reported as an error but does not stop WP Starter.
 
 
 

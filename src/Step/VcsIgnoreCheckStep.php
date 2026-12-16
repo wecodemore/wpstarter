@@ -34,7 +34,7 @@ class VcsIgnoreCheckStep implements OptionalStep, ConditionalStep
     private $executableFinder;
 
     /**
-     * @var \WeCodeMore\WpStarter\Cli\SystemProcess
+     * @var \WeCodeMore\WpStarter\Util\SystemProcess
      */
     private $process;
 

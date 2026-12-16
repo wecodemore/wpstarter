@@ -142,16 +142,16 @@ Moreover, there are a few env variables that have a special meaning for WP Start
 
 ### DB check env vars
 
-During its bootstrap process, before doing any operation on the system, WP Starter checks if the environment is already setup for database connection.
-If so, WP Starter attempts a connection and launches a very simple SQL command. Thanks to that it can determine if connection is possible, if the WP DB exists, and if WP is installed.
+During its bootstrap process, before doing any operation on the system, WP Starter checks if the environment is already set up for a database connection.
+If so, WP Starter attempts a connection and runs a very simple SQL command. Thanks to that, it can determine if a connection is possible, if the WP DB exists, and if WP is installed.
 
 This information is stored in three env vars whose names are stored in `WeCodeMore\WpStarter\Util\DbChecker` class constants:
 
-- `DbChecker::WPDB_ENV_VALID` - is non-empty if connection to DB is possible
+- `DbChecker::WPDB_ENV_VALID` - is non-empty if a connection to the DB is possible
 - `DbChecker::WPDB_EXISTS` - is non-empty if DB exists and is usable
 - `DbChecker::WP_INSTALLED` - is non-empty if WordPress is installed
 
-The three env vars are registered in the order they are listed above: if one is non-empty the previous must be non-empty as well.
+The three env vars are registered in the order they are listed above. If any of the three env vars is already set (e.g., in the actual environment), the DB check is not done.
 
 Sometimes it might be desirable to bypass this DB check, which can be done by setting the `db-check` setting to `false`.
 

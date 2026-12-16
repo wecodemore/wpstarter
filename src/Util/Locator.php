@@ -18,7 +18,6 @@ use Composer\Util\Filesystem as ComposerFilesystem;
 use Composer\Config as ComposerConfig;
 use Symfony\Component\Process\ExecutableFinder;
 use WeCodeMore\WpStarter\Env\WordPressEnvBridge;
-use WeCodeMore\WpStarter\Cli;
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Io\Io;
 
@@ -290,15 +289,15 @@ final class Locator
     }
 
     /**
-     * @return Cli\SystemProcess
+     * @return SystemProcess
      *
      * @psalm-suppress MixedReturnStatement
      * @psalm-suppress MixedInferredReturnType
      */
-    public function systemProcess(): Cli\SystemProcess
+    public function systemProcess(): SystemProcess
     {
         if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new Cli\SystemProcess($this->paths(), $this->io());
+            $this->objects[__FUNCTION__] = new SystemProcess($this->paths(), $this->io());
         }
 
         return $this->objects[__FUNCTION__];
