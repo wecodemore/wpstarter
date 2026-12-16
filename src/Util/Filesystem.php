@@ -88,18 +88,6 @@ class Filesystem
     }
 
     /**
-     * @param string $content
-     * @param string $targetPath
-     * @return bool
-     *
-     * @deprecated
-     */
-    public function save(string $content, string $targetPath): bool
-    {
-        return $this->writeContent($content, $targetPath);
-    }
-
-    /**
      * Move a single file from a source to a destination.
      *
      * @param string $sourcePath

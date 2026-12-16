@@ -47,7 +47,6 @@ final class Config implements \ArrayAccess
     public const REGISTER_THEME_FOLDER = 'register-theme-folder';
     public const REQUIRE_WP = 'require-wp';
     public const SCRIPTS = 'scripts';
-    public const SKIP_DB_CHECK = 'skip-db-check';
     public const SKIP_STEPS = 'skip-steps';
     public const TEMPLATES_DIR = 'templates-dir';
     public const WP_CONFIG_PATH = 'wp-config-php-path';
@@ -80,7 +79,6 @@ final class Config implements \ArrayAccess
         self::REGISTER_THEME_FOLDER => false,
         self::REQUIRE_WP => true,
         self::SCRIPTS => [],
-        self::SKIP_DB_CHECK => false,
         self::SKIP_STEPS => null,
         self::TEMPLATES_DIR => null,
         self::WP_VERSION => null,
@@ -114,7 +112,6 @@ final class Config implements \ArrayAccess
         self::REQUIRE_WP => 'validateBool',
         self::TEMPLATES_DIR => 'validatePath',
         self::SCRIPTS => 'validateScripts',
-        self::SKIP_DB_CHECK => 'validateBool',
         self::SKIP_STEPS => 'validateArray',
         self::WP_VERSION => 'validateWpVersion',
     ];

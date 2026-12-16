@@ -178,8 +178,9 @@ This information is stored in three env vars whose names are stored in `WeCodeMo
 
 The three env vars are registered in the order they are listed above: if one is non-empty the previous must be non-empty as well.
 
-Sometime it might be desirable to bypass this WP Starter check and there's a way to accomplish that via the `skip-db-check` setting.
-Learn more about that in the [_"WP-Starter-Configuration"_ chapter](04-WP-Starter-Configuration.md).
+Sometimes it might be desirable to bypass this DB check, which can be done by setting the `db-check` setting to `false`.
+
+Learn more about that setting in the [_"Settings Cheat Sheet"_ chapter](08-Settings-Cheat-Sheet.md).
 
 ### WordPress Configuration
 

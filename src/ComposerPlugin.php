@@ -497,17 +497,7 @@ LOGO;
     private function checkDb(Config\Config $config): void
     {
         $check = $config[Config\Config::DB_CHECK];
-        $skipped = $config[Config\Config::SKIP_DB_CHECK]->not(false);
-        if ($skipped) {
-            $this->io->write(
-                sprintf(
-                    'The configuration "%s" is deprecated, please use "%s" instead.',
-                    Config\Config::SKIP_DB_CHECK,
-                    Config\Config::DB_CHECK
-                )
-            );
-        }
-        if ($check->not(false) && !$skipped) {
+        if ($check->not(false)) {
             $check->is(Util\DbChecker::HEALTH_CHECK)
                 ? $this->locator->dbChecker()->mysqlcheck()
                 : $this->locator->dbChecker()->check();

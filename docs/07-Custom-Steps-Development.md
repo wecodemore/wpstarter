@@ -251,12 +251,12 @@ To obtain an instance of this object we can use the WP Starter `Locator` object 
 ```php
 namespace WPStarter\Examples;
 
-use WeCodeMore\WpStarter\Step\FileCreationStepInterface;
+use WeCodeMore\WpStarter\Step\FileCreationStep;
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Util\Paths;
 use WeCodeMore\WpStarter\Util\Locator;
 
-class HtaccessStep implements FileCreationStepInterface {
+class HtaccessStep implements FileCreationStep {
     
     private $filesystem;
     
@@ -277,7 +277,7 @@ Now, we need to know the content of the file. For readability's sake we extract 
     public function run(Config $config, Paths $paths): int
     {
         $content = $this->fileContent();
-        if ($this->filesystem->save($content, $this->targetPath($paths))) {
+        if ($this->filesystem->writeContent($content, $this->targetPath($paths))) {
             return Step::SUCCESS;
         }
         
@@ -330,12 +330,12 @@ Such object can also  be obtained via the `Locator`:
 ```php
 namespace WPStarter\Examples;
 
-use WeCodeMore\WpStarter\Step\FileCreationStepInterface;
+use WeCodeMore\WpStarter\Step\FileCreationStep;
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Util\Paths;
 use WeCodeMore\WpStarter\Util\Locator;
 
-class HtaccessStep implements FileCreationStepInterface {
+class HtaccessStep implements FileCreationStep {
     
     private $filesystem;
     private $composerFilesystem;
@@ -365,7 +365,7 @@ Now let's add a bit of logic in our run method to calculate the relative path:
         
         $content = $this->fileContent($relative);
             
-        if ($this->filesystem->save($content, $this->targetPath($paths))) {
+        if ($this->filesystem->writeContent($content, $this->targetPath($paths))) {
             return Step::SUCCESS;
         }
         
@@ -433,11 +433,11 @@ For the record, this is the whole class code we have written:
 ```php
 namespace WPStarter\Examples;
 
-use WeCodeMore\WpStarter\Step\FileCreationStepInterface;
+use WeCodeMore\WpStarter\Step\FileCreationStep;
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Util\Paths;
 
-class HtaccessStep implements FileCreationStepInterface {
+class HtaccessStep implements FileCreationStep {
 
     private $filesystem;
     private $composerFilesystem;
@@ -483,7 +483,7 @@ class HtaccessStep implements FileCreationStepInterface {
         
         $content = $this->fileContent($relative);
             
-        if ($this->filesystem->save($content, $this->targetPath($paths))) {
+        if ($this->filesystem->writeContent($content, $this->targetPath($paths))) {
             return Step::SUCCESS;
         }
         
