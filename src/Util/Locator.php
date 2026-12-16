@@ -301,7 +301,7 @@ final class Locator
             $file = $this->config()[Config::ENV_FILE]->unwrapOrFallback('.env');
             /** @var string $dir */
             $dir = $this->config()[Config::ENV_DIR]->unwrapOrFallback($this->paths()->root());
-            $bridge = new WordPressEnvBridge();
+            $bridge = WordPressEnvBridge::new();
             $bridge->load($file, $dir);
             $environment = $bridge->determineEnvType();
             ($environment !== 'example') and $bridge->loadAppended("{$file}.{$environment}", $dir);

@@ -50,23 +50,29 @@ AUTOLOAD: {
 } #@@/AUTOLOAD
 
 WPS_GETENV_FUNCTION: {
-    function wpstarter_getenv(?string $key) {
+    function wpstarter_getenv(?string $key): mixed
+    {
         static $env;
         if ($env && ($key === null)) {
-            throw new TypeError('wpstarter_env(): Argument #1 ($key) must be of type string, null given.');
+            throw new TypeError(
+                'wpstarter_getenv(): Argument #1 ($key) must be of type string, null given.'
+            );
         }
         if ($key === '') {
-            throw new InvalidArgumentException('wpstarter_env(): Argument #1 ($key) must be a non-empty string.');
+            throw new InvalidArgumentException(
+                'wpstarter_getenv(): Argument #1 ($key) must be a non-empty string.'
+            );
         }
         if (!$env) {
             $envCacheEnabled = filter_var('{{{CACHE_ENV}}}', FILTER_VALIDATE_BOOLEAN);
             $envCacheFile = WPSTARTER_ENV_PATH . WordPressEnvBridge::CACHE_DUMP_FILE;
             $env = $envCacheEnabled
                 ? WordPressEnvBridge::buildFromCacheDump($envCacheFile)
-                : new WordPressEnvBridge();
+                : WordPressEnvBridge::new();
         }
         return ($key === null) ? $env : $env->read($key);
     }
+
     $envLoader = wpstarter_getenv(null);
 } #@@/WPS_GETENV_FUNCTION
 
