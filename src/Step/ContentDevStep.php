@@ -25,10 +25,8 @@ use WeCodeMore\WpStarter\Util\Paths;
  *
  * Often a WP Starter project is made of a `composer.json` and little less, because WordPress
  * "content" packages: plugins, themes, and mu-plugins are pulled from *separate* Composer packages.
- * However, it happens that project developer want to place project-specific "content" packages in
- * the same repository of the project, because it does not worth to have a separate package for them
- * or because being very project specific there's no place to reuse them and consequently no reason
- * to maintain them separately.
+ * However, it happens that developers want to place project-specific "content" packages in the same
+ * repository of the project.
  *
  * One way to do this is to just place those project-specific plugins or themes in the project
  * wp-content folder, which is the folder that will make them recognizable by WordPress, but also is
@@ -41,29 +39,14 @@ use WeCodeMore\WpStarter\Util\Paths;
  * are developed in the project repository, can be placed in a dedicated folder and WP Starter will
  * either symlink or copy them to project WP content folder so that WordPress can find them.
  */
-final class ContentDevStep implements OptionalStep
+final class ContentDevStep implements OptionalStep, ConditionalStep
 {
     public const NAME = 'publishcontentdev';
 
-    /**
-     * @var Filesystem
-     */
-    private $filesystem;
-
-    /**
-     * @var string|null
-     */
-    private $operation;
-
-    /**
-     * @var string
-     */
-    private $error = 'Some errors occurred while publishing content-dev dir.';
-
-    /**
-     * @var string
-     */
-    private $contentDevDir = '';
+    private readonly Filesystem $filesystem;
+    private string|null $operation = null;
+    private string $error = 'Some errors occurred while publishing content-dev dir.';
+    private string $contentDevDir = '';
 
     /**
      * @param Locator $locator
@@ -112,15 +95,15 @@ final class ContentDevStep implements OptionalStep
         );
 
         $answer = $io->ask($question);
-        if (($answer === 'n') || !$answer) {
+        if (($answer === 'n') || ($answer === '')) {
             return false;
         }
 
-        $this->operation = [
-            'a' => Filesystem::OP_AUTO,
+        $this->operation = match ($answer) {
             's' => Filesystem::OP_SYMLINK,
             'c' => Filesystem::OP_COPY,
-        ][$answer];
+            default => Filesystem::OP_AUTO,
+        };
 
         return true;
     }
@@ -133,7 +116,7 @@ final class ContentDevStep implements OptionalStep
     public function run(Config $config, Paths $paths): int
     {
         $operation = $this->operation;
-        if (!$operation) {
+        if ($operation === null) {
             /** @var string $operation */
             $operation = $config->get(Config::CONTENT_DEV_OPERATION)
                 ->unwrapOrFallback(Filesystem::OP_AUTO);
@@ -145,37 +128,36 @@ final class ContentDevStep implements OptionalStep
 
         /** @var string $dirName */
         $dirName = $config->get(Config::CONTENT_DEV_DIR)->unwrap();
-        $src = $this->filesystem->normalizePath($dirName);
+
+        $src = $this->filesystem->isAbsolutePath($dirName)
+            ? $this->filesystem->normalizePath($dirName)
+            : $paths->root($dirName);
+
         $this->contentDevDir = $src;
         $targetBase = $paths->wpContent();
 
         $scrDirs = ["{$src}/plugins", "{$src}/themes", "{$src}/mu-plugins", "{$src}/languages"];
 
-        $errorsOnDirs = $this->publishDirs($scrDirs, $targetBase, $operation);
+        [$allInDirs, $doneInDirs] = $this->publishDirs($scrDirs, $targetBase, $operation);
 
-        $scrFiles = array_map(
-            static function (string $dropin) use ($src): string {
-                return "{$src}/{$dropin}";
-            },
-            DropinsStep::DROPINS
-        );
-
-        $errorsOnFiles = $this->publishFiles($scrFiles, $targetBase, $operation);
-
-        $errors = $errorsOnDirs + $errorsOnFiles;
-        if ($errors > 0) {
-            $this->error .= $this->operationError($errors, $operation, $src, $targetBase);
+        $scrFiles = [];
+        foreach (DropinsStep::DROPINS as $dropin) {
+            $scrFiles[] = "{$src}/{$dropin}";
         }
+
+        [$allFiles, $doneFiles] = $this->publishFiles($scrFiles, $targetBase, $operation);
+
+        $all = $allInDirs + $allFiles;
+        $done = $doneInDirs + $doneFiles;
+        $errors = $all - $done;
 
         if ($errors <= 0) {
             return Step::SUCCESS;
         }
 
-        if ($errors >= (count($scrDirs) + count($scrFiles))) {
-            return Step::ERROR;
-        }
+        $this->error = $this->operationError($errors, $operation, $src, $targetBase);
 
-        return Step::SUCCESS | Step::ERROR;
+        return ($done > 0) ? (Step::SUCCESS | Step::ERROR) : Step::ERROR;
     }
 
     /**
@@ -192,7 +174,7 @@ final class ContentDevStep implements OptionalStep
     public function success(): string
     {
         $message = '<comment>Development content</comment> published successfully';
-        $message .= $this->contentDevDir ? " from '/{$this->contentDevDir }'." : '.';
+        $message .= ($this->contentDevDir !== '') ? " from '{$this->contentDevDir}'." : '.';
 
         return $message;
     }
@@ -209,13 +191,13 @@ final class ContentDevStep implements OptionalStep
      * @param list<string> $devContentSubfolders
      * @param string $contentDir
      * @param string $operation
-     * @return int
+     * @return array{int, int} Number of elements to publish, number of elements published
      */
     private function publishDirs(
         array $devContentSubfolders,
         string $contentDir,
         string $operation
-    ): int {
+    ): array {
 
         $done = 0;
         $all = 0;
@@ -239,20 +221,22 @@ final class ContentDevStep implements OptionalStep
                 $all++;
                 $target = "{$baseTarget}/" . $element->getBasename();
                 $source = $element->getRealPath();
-                $this->filesystem->symlinkOrCopyOperation($source, $target, $operation) and $done++;
+                if ($this->filesystem->symlinkOrCopyOperation($source, $target, $operation)) {
+                    $done++;
+                }
             }
         }
 
-        return $all - $done;
+        return [$all, $done];
     }
 
     /**
      * @param array<string> $srcFiles
      * @param string $contentDir
      * @param string $operation
-     * @return int
+     * @return array{int, int} Number of files to publish, number of files published
      */
-    private function publishFiles(array $srcFiles, string $contentDir, string $operation): int
+    private function publishFiles(array $srcFiles, string $contentDir, string $operation): array
     {
         $done = 0;
         $all = 0;
@@ -270,7 +254,7 @@ final class ContentDevStep implements OptionalStep
             }
         }
 
-        return $all - $done;
+        return [$all, $done];
     }
 
     /**
@@ -287,12 +271,11 @@ final class ContentDevStep implements OptionalStep
         string $target
     ): string {
 
-        $operationStr = 'both symlinking and copying';
-        if ($operation === Filesystem::OP_SYMLINK) {
-            $operationStr = 'symlinking';
-        } elseif ($operation === Filesystem::OP_COPY) {
-            $operationStr = 'copying';
-        }
+        $operationStr = match ($operation) {
+            Filesystem::OP_SYMLINK => 'symlinking',
+            Filesystem::OP_COPY => 'copying',
+            default => 'both symlinking and copying',
+        };
 
         $error = sprintf(
             "%s occurred while %s content-dev dir '%s' to '%s'.",
@@ -306,5 +289,13 @@ final class ContentDevStep implements OptionalStep
         }
 
         return $error;
+    }
+
+    /**
+     * @return string
+     */
+    public function conditionsNotMet(): string
+    {
+        return 'No "content-dev" paths to publish';
     }
 }

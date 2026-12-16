@@ -217,50 +217,53 @@ Instead of a local path, like in the example above, the `dropins` configuration 
 
 WP Starter assumes that WordPress is installed via Composer, and popular WordPress packages include default themes and plugins ("TwentySomething" themes, "Hello Dolly" plugin).
 
-Because WP Starter normally uses a non-standard WP content folder located outside of WordPress folder, those default themes and plugins are not recognized by WordPress.
+Because WP Starter normally uses a non-standard WP content folder located outside the WordPress folder, those default themes and plugins are not recognized by WordPress.
 
-The scope of this step is to move the default plugins and themes from the WP package's `/wp-content` folder to the project's content folder, so that WordPress can recognize them.
+The purpose of this step is to move the default plugins and themes from the WP package's `/wp-content` folder to the project's content folder, so that WordPress can recognize them.
 
-The main setting affecting this step is `move-content` that can be set to`true` to enable the step. When `false` (default) this step is skipped. The value of the setting can also be *"ask"* and if so WP Starter will ask the user before moving the files.
+The main setting affecting this step is `move-content`, which can be set to `true` to enable the step. When `false` (default), this step is skipped. The setting can also be *"ask"*, in which case WP Starter asks the user before moving the files.
 
-When the `register-theme-folder` setting is `true` WP Starter will also skip this step because default themes will be available anyway and otherwise a non-existing theme folder would be registered.
+When the `register-theme-folder` setting is not `false` (so when it is either `true` or `"ask"`), WP Starter also skips this step, because default themes will be available anyway, and otherwise a non-existing theme folder would be registered.
+
+When the `prevent-overwrite` setting is used, files are moved one by one, and files whose target path is protected by that setting are not moved (or, when `prevent-overwrite` is `"ask"`, WP Starter asks for confirmation before overwriting each existing file). Otherwise, the whole folder content is moved at once.
 
 
 
 ### `ContentDevStep`
 
-Often a WP Starter project is made of a `composer.json` and little less, because WordPress "content" packages: plugins, themes, and MU-plugins are pulled from *separate* Composer packages.
+Often a WP Starter project is made of a `composer.json` and little else, because WordPress "content" packages (plugins, themes, and MU plugins) are pulled from *separate* Composer packages.
 
-However, it happens that project developers want to place project-specific "content" packages in the same repository of the project, because it's not worth having a separate package for them or because being very project specific there's no place to reuse them and consequently no reason to maintain them separately.
+However, project developers sometimes want to place project-specific "content" packages in the same repository as the project, because it's not worth having a separate package for them, or because, being very project-specific, there's nowhere to reuse them and consequently no reason to maintain them separately.
 
-One way to do this is to just place those project-specific plugins or themes in the project WP content folder, which is the folder that will make them recognizable by WordPress, but it is also the folder where Composer will place plugins and themes pulled via separate packages.
+One way to do this is to just place those project-specific plugins or themes in the project WP content folder, which is the folder that makes them recognizable by WordPress, but it is also the folder where Composer places plugins and themes pulled via separate packages.
 
-This introduces complexity in managing VCS, because, most likely the developer wants to avoid keeping Composer managed dependencies under version control, yet surely wants to keep project specific plugins and themes under version control. So, in practice, the content folder can't be entirely Git-ignored (nor entirely disposable).
+This complicates VCS management, because the developer most likely wants to keep Composer-managed dependencies out of version control, yet surely wants to keep project-specific plugins and themes under version control. So, in practice, the content folder can't be entirely Git-ignored (nor entirely disposable).
 
-WP Starter offers a different, totally optional, approach for this issue.
+WP Starter offers a different, totally optional, approach to this issue.
 
-Plugins and themes that are developed in the project repository, can be placed in a dedicated folder and WP Starter will either symlink or copy them to the project WP content folder so that WordPress can find them with no issue.
+Plugins and themes developed in the project repository can be placed in a dedicated folder, and WP Starter will either symlink or copy them to the project WP content folder, so that WordPress can find them with no issue.
 
-`ContentDevStep` step is responsible to do exactly that.
+`ContentDevStep` is responsible for exactly that.
 
-In WP Starter, "*development content*" refers to any content such as plugins, themes, dropins, and translations files, that WordPress expects in the "wp-content" folder.
+In WP Starter, "*development content*" refers to any content, such as plugins, themes, dropins, and translation files, that WordPress expects in the "wp-content" folder.
 
 There are two settings that affect how the step works: `content-dev-op` and `content-dev-dir`.
 
-`content-dev-dir` tells WP Starter where to look for "development content" folders. By default it is the `/content-dev` folder under the project root.
+`content-dev-dir` tells WP Starter where to look for "development content" folders. By default, it is the `/content-dev` folder under the project root.
 
-So by default, this step will symlink (or copy if symlink fails):
+So, by default, this step will symlink (or copy, if symlinking fails):
 
--  `./content-dev/plugins/*` to `./wp-content/plugins/*`
--  `./content-dev/themes/*` to `./wp-content/themes/*`
--  `./content-dev/mu-plugins/*` to `./wp-content/mu-plugins/*`
--  all dropins file in `./content-dev/` to  `./wp-content/`
+- `./content-dev/plugins/*` to `./wp-content/plugins/*`
+- `./content-dev/themes/*` to `./wp-content/themes/*`
+- `./content-dev/mu-plugins/*` to `./wp-content/mu-plugins/*`
+- `./content-dev/languages/*` to `./wp-content/languages/*`
+- all dropin files in `./content-dev/` to `./wp-content/`
 
 When the base "source" folder is not found, the step is completely skipped.
 
-The default operation (symlink and copy on failure) can be replaced with `content-dev-op`  option.
+The default operation (symlink, and copy on failure) can be changed with the `content-dev-op` option.
 
-`content-dev-op`  can be one of *"auto"* (default), "*symlink*", *"copy"* or *"none"*. The latter means WP Starter will not do anything.
+`content-dev-op` can be one of *"auto"* (default), "*symlink*", *"copy"*, or *"none"*. The latter means WP Starter will not do anything.
 
 Note for **Windows** users: if symlinking fails, make sure to run the terminal application **as administrator**.
 
