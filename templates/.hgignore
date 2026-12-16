@@ -1,9 +1,10 @@
+syntax: rootglob
 # WP Starter
 {{{WPSTARTER_IGNORED_PATHS}}}
 
+syntax: glob
 # Commonly ignored paths
-/*.phar
-.idea/
-.vs/
-composer.phar
+*.phar
+.idea
+.vs
 .DS_Store
