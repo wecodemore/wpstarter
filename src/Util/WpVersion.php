@@ -19,25 +19,10 @@ use WeCodeMore\WpStarter\Io\Io;
  * Installed packages are parsed to find the ones with wordpress-core package type.
  * An error is raised in case of more packages found.
  */
-class WpVersion
+readonly class WpVersion
 {
     public const WP_PACKAGE_TYPE = 'wordpress-core';
     public const MIN_WP_VERSION = '4.8';
-
-    /**
-     * @var PackageFinder
-     */
-    private $packageFinder;
-
-    /**
-     * @var Io
-     */
-    private $io;
-
-    /**
-     * @var string|null
-     */
-    private $fallbackVersion;
 
     /**
      * @param string $version
@@ -46,7 +31,7 @@ class WpVersion
     public static function normalize(string $version): string
     {
         $pattern = '~^(?P<numbers>(?:[0-9]+)+(?:[0-9\.]+)?)+(?P<anything>.*?)?$~';
-        $matched = preg_match($pattern, $version, $matches);
+        $matched = preg_match($pattern, $version, $matches) === 1;
 
         if (!$matched) {
             return '';
@@ -65,14 +50,10 @@ class WpVersion
      * @param string|null $fallbackVersion
      */
     public function __construct(
-        PackageFinder $packageFinder,
-        Io $io,
-        ?string $fallbackVersion = null
+        private PackageFinder $packageFinder,
+        private Io $io,
+        private ?string $fallbackVersion = null
     ) {
-
-        $this->packageFinder = $packageFinder;
-        $this->io = $io;
-        $this->fallbackVersion = $fallbackVersion;
     }
 
     /**
@@ -93,7 +74,7 @@ class WpVersion
             }
         }
 
-        if (!$versions) {
+        if ($versions === []) {
             return $this->bail('no-wp');
         }
 
@@ -101,20 +82,22 @@ class WpVersion
             return $this->bail('more-wp');
         }
 
-        $fallback = $this->fallbackVersion ? static::normalize($this->fallbackVersion) : null;
+        $fallback = (($this->fallbackVersion ?? '') !== '')
+            ? static::normalize($this->fallbackVersion)
+            : '';
         $version = static::normalize(reset($versions)) ?: $fallback;
 
-        if (!$version) {
+        if ($version === '') {
             return $this->bail('invalid-wp');
         }
 
         if (!version_compare($version, self::MIN_WP_VERSION, '>=')) {
-            $version = '';
             $min = self::MIN_WP_VERSION;
             $this->io->writeErrorBlock(
                 "Installed WP version {$version} is lower than minimum required {$min}.",
                 'WP Starter failed.'
             );
+            $version = '';
         }
 
         return $version;
@@ -126,35 +109,19 @@ class WpVersion
      */
     private function bail(string $reason): string
     {
-        $lines = [];
-
-        switch ($reason) {
-            case 'no-wp':
-                $lines = [
-                    'No WordPress version found.',
-                    'To skip WP requirement check, set \'require-wp\' to false in WP Starter '
-                    . 'configuration in composer.json.',
-                ];
-                break;
-            case 'more-wp':
-                $lines = [
-                    'It seems that two or more WP core packages are required.',
-                    'WP Starter only supports a single WordPress core package.',
-                ];
-                break;
-            case 'dev-wp':
-                $lines = [
-                    'WordPress core package is required as dev package.',
-                    'WP Starter can\'t work with that unless a numeric version is configured in '
-                    . 'composer.json via \'wp-version\' setting.',
-                ];
-                break;
-            case 'invalid-wp':
-                $lines = [
-                    'No valid WP version was found.',
-                ];
-                break;
-        }
+        $lines = match ($reason) {
+            'no-wp' => [
+                'No WordPress version found.',
+                'To skip WP requirement check, set \'require-wp\' to false in WP Starter '
+                . 'configuration in composer.json.',
+            ],
+            'more-wp' => [
+                'It seems that two or more WP core packages are required.',
+                'WP Starter only supports a single WordPress core package.',
+            ],
+            'invalid-wp' => ['No valid WP version was found.'],
+            default => [],
+        };
 
         $lines[] = 'WP Starter failed.';
 

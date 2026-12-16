@@ -22,25 +22,8 @@ use WeCodeMore\WpStarter\Config\Config;
  */
 class MuPluginList
 {
-    /**
-     * @var PackageFinder
-     */
-    private $packageFinder;
-
-    /**
-     * @var Paths
-     */
-    private $paths;
-
-    /**
-     * @var ComposerFilesystem
-     */
-    private $filesystem;
-
-    /**
-     * @var list<string>|null
-     */
-    private $dropins = null;
+    /** @var list<string>|null */
+    private ?array $dropins = null;
 
     /**
      * @param PackageFinder $packageFinder
@@ -48,19 +31,15 @@ class MuPluginList
      * @param ComposerFilesystem $filesystem
      */
     public function __construct(
-        PackageFinder $packageFinder,
-        Paths $paths,
-        ComposerFilesystem $filesystem
+        private readonly PackageFinder $packageFinder,
+        private readonly Paths $paths,
+        private readonly ComposerFilesystem $filesystem
     ) {
-
-        $this->packageFinder = $packageFinder;
-        $this->paths = $paths;
-        $this->filesystem = $filesystem;
     }
 
     /**
      * @param Config $config
-     * @return array<string, string>
+     * @return array<non-falsy-string, non-falsy-string>
      */
     public function pluginsList(Config $config): array
     {
@@ -74,7 +53,7 @@ class MuPluginList
         $packages = $this->packageFinder->findByType('wordpress-muplugin');
         foreach ($packages as $package) {
             $paths = $this->pathsForPluginPackage($package);
-            if (!$paths) {
+            if ($paths === []) {
                 continue;
             }
 
@@ -82,27 +61,49 @@ class MuPluginList
             $multi = count($paths) > 1;
             foreach ($paths as $path) {
                 $packagesPaths[] = dirname($path);
+                /** @var non-falsy-string $key */
                 $key = $multi ? "{$name}_" . pathinfo($path, PATHINFO_FILENAME) : $name;
                 $list[$key] = $path;
             }
         }
 
         // Now we check any subdirectory of MU plugins folder, which we haven't looked into yet
-        // (that why we store the array above), to see if there's any MU plugin to load in there.
+        // (that's why we store the array above), to see if there's any MU plugin to load in there.
         // This is necessary because MU plugins in the wp.org repository don't have the
         // "wordpress-muplugin" type, because wp.org doesn't allow it.
-        // So we can move them to the MU plugin folder via installers path, but we then need to have
+        // We can move them to the MU plugin folder via installers path, but we then need to have
         // them loaded.
         // Because we have no indication files are actually plugins, we require the plugin header to
         // be there even if a single PHP file is in a path.
+        $list += $this->findInSubfolders($packagesPaths, $config);
+
+        // WordPress loads MU plugins sorted by path, and so do we.
+        asort($list, SORT_STRING);
+
+        return $list;
+    }
+
+    /**
+     * @param list<non-empty-string> $packagesPaths
+     * @param Config $config
+     * @return array<non-falsy-string, non-falsy-string>
+     */
+    private function findInSubfolders(array $packagesPaths, Config $config): array
+    {
         $muPluginsDir = $this->paths->wpContent('/mu-plugins/');
+        if (!is_dir($muPluginsDir)) {
+            return [];
+        }
+
         $muPluginsSubDirs = Finder::create()
             ->in($muPluginsDir)
             ->depth(0)
             ->directories()
             ->ignoreUnreadableDirs()
-            ->ignoreVCS(true);
+            ->ignoreVCS(true)
+            ->sortByName();
 
+        $list = [];
         foreach ($muPluginsSubDirs as $muSubDir) {
             $muDirPath = $this->filesystem->normalizePath($muSubDir->getPathname());
             if (in_array($muDirPath, $packagesPaths, true)) {
@@ -112,6 +113,7 @@ class MuPluginList
             $name = basename($muDirPath);
             $multi = count($morePaths) > 1;
             foreach ($morePaths as $path) {
+                /** @var non-falsy-string $key */
                 $key = $multi ? "{$name}_" . pathinfo($path, PATHINFO_FILENAME) : $name;
                 $list[$key] = $path;
             }
@@ -122,17 +124,17 @@ class MuPluginList
 
     /**
      * @param PackageInterface $package
-     * @return list<string>
+     * @return list<non-falsy-string>
      */
     private function pathsForPluginPackage(PackageInterface $package): array
     {
         $path = $this->packageFinder->findPathOf($package);
-        if (!$path) {
+        if ($path === '') {
             return [];
         }
 
         $root = $this->paths->root('/');
-        if (strpos($path, $root) !== 0) {
+        if (!str_starts_with($path, $root)) {
             $path = $this->paths->root($path);
         }
 
@@ -147,7 +149,7 @@ class MuPluginList
      * @param string $path
      * @param bool $requireHeader
      * @param Config|null $config
-     * @return list<string>
+     * @return list<non-falsy-string>
      */
     private function mupluginsPathsInDir(
         string $path,
@@ -161,7 +163,9 @@ class MuPluginList
             ->ignoreUnreadableDirs()
             ->ignoreVCS(true)
             ->ignoreDotFiles(true)
-            ->files();
+            ->files()
+            ->sortByName();
+
         $count = $files->count();
         if ($count === 0) {
             return [];
@@ -177,12 +181,13 @@ class MuPluginList
             if (!$file->isReadable()) {
                 continue;
             }
-            $path = $this->filesystem->normalizePath($file->getRealPath());
-            if ($config && $this->isDropinPath($path, $config)) {
+            /** @var non-falsy-string $filePath */
+            $filePath = $this->filesystem->normalizePath($file->getRealPath());
+            if (($config !== null) && $this->isDropinPath($filePath, $config)) {
                 continue;
             }
-            if ($single || $this->isPluginFile($path)) {
-                $paths[] = $path;
+            if ($single || $this->isPluginFile($filePath)) {
+                $paths[] = $filePath;
             }
         }
 
@@ -195,20 +200,26 @@ class MuPluginList
      */
     private function isPluginFile(string $file): bool
     {
-        $data = null;
-        $handle = @fopen($file, 'r');
-        if ($handle) {
-            $data = @fread($handle, 8192);
-            @fclose($handle);
+        $data = false;
+        $handle = null;
+        try {
+            $handle = @fopen($file, 'r');
+            if (is_resource($handle)) {
+                $data = @fread($handle, 8192);
+            }
+        } catch (\Throwable) {
+            return false;
+        } finally {
+            is_resource($handle) and @fclose($handle);
         }
 
-        if (!$data) {
+        if ($data === false) {
             return false;
         }
 
         $data = str_replace("\r", "\n", $data);
 
-        return preg_match('/^[ \t\/*#@]*Plugin Name:(.*)$/mi', $data, $match) && !empty($match[1]);
+        return preg_match('/^[ \t\/*#@]*Plugin Name:(.*)$/mi', $data) === 1;
     }
 
     /**
@@ -218,7 +229,8 @@ class MuPluginList
      */
     private function isDropinPath(string $path, Config $config): bool
     {
-        $realpath = $this->filesystem->normalizePath(realpath($path));
+        $realpath = realpath($path);
+        $realpath = ($realpath !== false) ? $this->filesystem->normalizePath($realpath) : '';
 
         return in_array($realpath, $this->dropinsList($config), true);
     }
@@ -226,12 +238,10 @@ class MuPluginList
     /**
      * @param Config $config
      * @return list<string>
-     *
-     * @psalm-assert list<string> $this->dropins
      */
     private function dropinsList(Config $config): array
     {
-        if (is_array($this->dropins)) {
+        if ($this->dropins !== null) {
             return $this->dropins;
         }
 
@@ -239,11 +249,13 @@ class MuPluginList
         /** @var array<string, string> $dropins */
         $dropins = $config->get(Config::DROPINS)->unwrapOrFallback([]);
         foreach ($dropins as $dropin) {
-            if (filter_var($dropin, FILTER_VALIDATE_URL)) {
+            if (filter_var($dropin, FILTER_VALIDATE_URL) !== false) {
                 continue;
             }
             $dropinPath = realpath($dropin);
-            $dropinPath and $this->dropins[] = $this->filesystem->normalizePath($dropinPath);
+            if ($dropinPath !== false) {
+                $this->dropins[] = $this->filesystem->normalizePath($dropinPath);
+            }
         }
 
         return $this->dropins;

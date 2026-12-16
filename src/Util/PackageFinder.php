@@ -12,31 +12,15 @@ declare(strict_types=1);
 namespace WeCodeMore\WpStarter\Util;
 
 use Composer\Installer\InstallationManager;
+use Composer\Package\BasePackage;
 use Composer\Package\PackageInterface;
 use Composer\Repository\RepositoryInterface;
 use Composer\Util\Filesystem as ComposerFilesystem;
 
 class PackageFinder
 {
-    /**
-     * @var RepositoryInterface
-     */
-    private $packageRepo;
-
-    /**
-     * @var InstallationManager
-     */
-    private $installationManager;
-
-    /**
-     * @var ComposerFilesystem
-     */
-    private $filesystem;
-
-    /**
-     * @var array<PackageInterface>|null
-     */
-    private $packages;
+    /** @var list<BasePackage>|null */
+    private array|null $packages = null;
 
     /**
      * @param RepositoryInterface $packageRepo
@@ -44,23 +28,19 @@ class PackageFinder
      * @param ComposerFilesystem $filesystem
      */
     public function __construct(
-        RepositoryInterface $packageRepo,
-        InstallationManager $installationManager,
-        ComposerFilesystem $filesystem
+        private readonly RepositoryInterface $packageRepo,
+        private readonly InstallationManager $installationManager,
+        private readonly ComposerFilesystem $filesystem
     ) {
-
-        $this->packageRepo = $packageRepo;
-        $this->installationManager = $installationManager;
-        $this->filesystem = $filesystem;
     }
 
     /**
      * @param string $type
-     * @return PackageInterface[]
+     * @return list<PackageInterface>
      */
     public function findByType(string $type): array
     {
-        if (!$type) {
+        if ($type === '') {
             return [];
         }
 
@@ -89,11 +69,11 @@ class PackageFinder
 
     /**
      * @param string $vendor
-     * @return PackageInterface[]
+     * @return list<PackageInterface>
      */
     public function findByVendor(string $vendor): array
     {
-        if (!$vendor) {
+        if ($vendor === '') {
             return [];
         }
 
@@ -120,18 +100,20 @@ class PackageFinder
      */
     public function findByName(string $name): ?PackageInterface
     {
-        if (!$name) {
+        if ($name === '') {
             return null;
         }
 
         $packages = $this->all();
 
         foreach ($packages as $package) {
+            $packageName = $package->getName();
+            $packagePrettyName = $package->getPrettyName();
             if (
-                $package->getName() === $name
-                || $package->getPrettyName() === $name
-                || fnmatch($name, $package->getName(), FNM_PATHNAME | FNM_PERIOD | FNM_CASEFOLD)
-                || fnmatch($name, $package->getPrettyName(), FNM_PATHNAME | FNM_PERIOD | FNM_CASEFOLD)
+                ($packageName === $name)
+                || ($packagePrettyName === $name)
+                || fnmatch($name, $packageName, FNM_PATHNAME | FNM_PERIOD | FNM_CASEFOLD)
+                || fnmatch($name, $packagePrettyName, FNM_PATHNAME | FNM_PERIOD | FNM_CASEFOLD)
             ) {
                 return $package;
             }
@@ -142,27 +124,30 @@ class PackageFinder
 
     /**
      * @param string $name
-     * @return PackageInterface[]
+     * @return list<PackageInterface>
      */
     public function search(string $name): array
     {
-        if (!$name) {
+        if ($name === '') {
             return [];
         }
 
         $packages = $this->all();
-        if ($name === '*' || $name === '*/*') {
+        if (($name === '*') || ($name === '*/*')) {
             return $packages;
         }
 
         $found = [];
 
+        $name = strtolower($name);
         foreach ($packages as $package) {
+            $packageName = strtolower($package->getName());
+            $packagePrettyName = strtolower($package->getPrettyName());
             if (
-                $package->getName() === $name
-                || $package->getPrettyName() === $name
-                || fnmatch($name, $package->getName(), FNM_PATHNAME | FNM_PERIOD | FNM_CASEFOLD)
-                || fnmatch($name, $package->getPrettyName(), FNM_PATHNAME | FNM_PERIOD | FNM_CASEFOLD)
+                ($packageName === $name)
+                || ($packagePrettyName === $name)
+                || fnmatch($name, $packageName, FNM_PATHNAME | FNM_PERIOD)
+                || fnmatch($name, $packagePrettyName, FNM_PATHNAME | FNM_PERIOD)
             ) {
                 $found[] = $package;
             }
@@ -172,14 +157,12 @@ class PackageFinder
     }
 
     /**
-     * @return array<PackageInterface>
-     *
-     * @psalm-assert array<PackageInterface> $this->packages
+     * @return list<BasePackage>
      */
     private function all(): array
     {
         if (!is_array($this->packages)) {
-            $this->packages = $this->packageRepo->getPackages();
+            $this->packages = array_values($this->packageRepo->getPackages());
         }
 
         return $this->packages;
