@@ -48,9 +48,10 @@
     },
     "autoload": {
         "classmap": [
-            "src/WpStarterCommand.php",
             "src/ComposerPlugin.php",
-            "src/Env/"
+            "src/Env/",
+            "src/Util/RunMode.php",
+            "src/WpStarterCommand.php"
         ]
     },
     "autoload-dev": {

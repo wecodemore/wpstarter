@@ -102,7 +102,11 @@ It has several methods, one for each path:
 - `wpContent()` - returns the project WordPress content folder (which contains plugins, themes...), according to the configuration in `composer.json`.
 - `template()` - takes a `$filename` argument and returns the full path of the given file, searching in the WP Starter templates folder, which can be customized in `composer.json` or `wpstarter.json`.
 
-**Each** of the methods accepts a relative path to be appended. For example, if `$paths->wpContent()` returns `/html/my-project/wp-content/` , than  `$paths->wpContent('plugins/plugin.php')`  will return `/html/my-content/plugins/plugin.php` . And so on.
+**Each** of the methods accepts a relative path to be appended. For example, if `$paths->wpContent()` returns `/html/my-project/wp-content/`, then `$paths->wpContent('plugins/plugin.php')` will return `/html/my-project/wp-content/plugins/plugin.php`. And so on.
+
+### Locator object
+
+The `Locator` object (fully qualified name `WeCodeMore\WpStarter\Util\Locator`) is passed to step constructors and to script callbacks, and gives access to the objects used by WP Starter.
 
 
 

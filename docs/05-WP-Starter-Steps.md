@@ -53,13 +53,15 @@ The (current) list of default WP Starter steps is (in order of execution):
 
 Several steps produce files. Files are built using "templates" as a base, where placeholders are replaced with values calculated by the step.
 
-Templates are located in the `/templates` directory under WP Starter root.
+Templates are located in the `/templates` directory under the WP Starter root.
 
-However, users might replace all or some templates via the `templates-dir` configuration.
+However, users can replace all or some templates via the `templates-dir` configuration.
 
-If `templates-dir` configuration is set, any file in it having the same name as the ones in the default templates directory will be used as a replacement for the default templates.
+If the `templates-dir` configuration is set, any file in it with the same name as one in the default templates directory will be used in place of the default template.
 
-Considering that `templates-dir` could be any folder, and considering that WP Starter always run _after_ Composer install/update, it is possible to have Composer packages containing WP Starter templates and so having templates reusable across projects.
+If the `templates-dir` setting is not valid, or points to a folder that does not exist, WP Starter prints an error and uses the default templates.
+
+Considering that `templates-dir` could be any folder, and that WP Starter always runs _after_ Composer install/update, it is possible to have Composer packages containing WP Starter templates, making templates reusable across projects.
 
 
 

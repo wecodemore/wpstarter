@@ -24,29 +24,13 @@ use WeCodeMore\WpStarter\Io\Io;
 /**
  * Sort of factory and service locator for objects that are required for WP Starter bootstrapping.
  */
-final class Requirements
+final readonly class Requirements
 {
     public const CONFIG_FILE = 'wpstarter.json';
 
-    /**
-     * @var Filesystem
-     */
-    private $filesystem;
-
-    /**
-     * @var Paths
-     */
-    private $paths;
-
-    /**
-     * @var Config
-     */
-    private $config;
-
-    /**
-     * @var Io
-     */
-    private $io;
+    private Paths $paths;
+    private Config $config;
+    private Io $io;
 
     /**
      * @param Composer $composer
@@ -60,7 +44,7 @@ final class Requirements
         Filesystem $filesystem
     ): Requirements {
 
-        return new static($composer, $io, $filesystem, false, false, false);
+        return new self($composer, $io, $filesystem, RunMode::GenericCommand);
     }
 
     /**
@@ -75,7 +59,7 @@ final class Requirements
         Filesystem $filesystem
     ): Requirements {
 
-        return new static($composer, $io, $filesystem, true, false, false);
+        return new self($composer, $io, $filesystem, RunMode::SelectedStepsCommand);
     }
 
     /**
@@ -92,7 +76,7 @@ final class Requirements
         PackageInterface ...$updatedPackages
     ): Requirements {
 
-        return new static($composer, $io, $filesystem, false, true, false, ...$updatedPackages);
+        return new self($composer, $io, $filesystem, RunMode::ComposerInstall, ...$updatedPackages);
     }
 
     /**
@@ -109,29 +93,23 @@ final class Requirements
         PackageInterface ...$updatedPackages
     ): Requirements {
 
-        return new static($composer, $io, $filesystem, false, true, true, ...$updatedPackages);
+        return new self($composer, $io, $filesystem, RunMode::ComposerUpdate, ...$updatedPackages);
     }
 
     /**
      * @param Composer $composer
      * @param IOInterface $io
      * @param Filesystem $filesystem
-     * @param bool $isSelectedCommandMode
-     * @param bool $isComposer
-     * @param bool $isComposerUpdate
+     * @param RunMode $mode
      * @param PackageInterface ...$updatedPackages
      */
     private function __construct(
         Composer $composer,
         IOInterface $io,
-        Filesystem $filesystem,
-        bool $isSelectedCommandMode,
-        bool $isComposer,
-        bool $isComposerUpdate,
+        private Filesystem $filesystem,
+        RunMode $mode,
         PackageInterface ...$updatedPackages
     ) {
-
-        $this->filesystem = $filesystem;
 
         $extra = $composer->getPackage()->getExtra();
 
@@ -140,18 +118,15 @@ final class Requirements
         $root = $this->paths->root();
 
         $config = $this->extractConfig($root, $extra);
-        $config[Config::IS_WPSTARTER_COMMAND] = !$isComposer;
-        $config[Config::IS_WPSTARTER_SELECTED_COMMAND] = !$isComposer && $isSelectedCommandMode;
-        $config[Config::IS_COMPOSER_UPDATE] = $isComposer && $isComposerUpdate;
-        $config[Config::IS_COMPOSER_INSTALL] = $isComposer && !$isComposerUpdate;
-        $config[Config::COMPOSER_UPDATED_PACKAGES] = $isComposer ? $updatedPackages : [];
+        $config[Config::IS_WPSTARTER_COMMAND] = $mode->isCommand();
+        $config[Config::IS_WPSTARTER_SELECTED_COMMAND] = $mode->isSelectedStepsCommand();
+        $config[Config::IS_COMPOSER_UPDATE] = $mode->isComposerUpdate();
+        $config[Config::IS_COMPOSER_INSTALL] = $mode->isComposerInstall();
+        $config[Config::COMPOSER_UPDATED_PACKAGES] = $mode->isComposer() ? $updatedPackages : [];
         $config = $this->determineWpConfigPath($config);
         $this->config = new Config($config, new Validator($this->paths, $filesystem));
 
-        $templatesDirConfig = $this->config->get(Config::TEMPLATES_DIR);
-        /** @var string|null $templatesDir */
-        $templatesDir = $templatesDirConfig->unwrapOrFallback();
-        $templatesDir and $this->paths->useCustomTemplatesDir($templatesDir);
+        $this->setupCustomTemplatesDir();
     }
 
     /**
@@ -160,6 +135,40 @@ final class Requirements
     public function config(): Config
     {
         return $this->config;
+    }
+
+    /**
+     * @return void
+     */
+    private function setupCustomTemplatesDir(): void
+    {
+        try {
+            /** @var string|null $templatesDir */
+            $templatesDir = $this->config->get(Config::TEMPLATES_DIR)->unwrap();
+        } catch (\Throwable $throwable) {
+            $this->io->writeError(
+                sprintf(
+                    "Invalid '%s' setting, default templates will be used. %s",
+                    Config::TEMPLATES_DIR,
+                    $throwable->getMessage()
+                )
+            );
+
+            return;
+        }
+
+        if (
+            ($templatesDir !== null)
+            && ($templatesDir !== '')
+            && !$this->paths->useCustomTemplatesDir($templatesDir)
+        ) {
+            $this->io->writeError(
+                sprintf(
+                    "Templates dir '%s' not found, default templates will be used.",
+                    $templatesDir
+                )
+            );
+        }
     }
 
     /**
@@ -188,47 +197,60 @@ final class Requirements
 
     /**
      * @param string $rootPath
-     * @param array $extra
-     * @return array
+     * @param array<mixed> $extra
+     * @return array<mixed>
+     *
+     * phpcs:disable SlevomatCodingStandard.Complexity.Cognitive
      */
     private function extractConfig(string $rootPath, array $extra): array
     {
-        $configs = empty($extra[ComposerPlugin::EXTRA_KEY])
-            ? []
-            : $extra[ComposerPlugin::EXTRA_KEY];
-
+        // phpcs:enable SlevomatCodingStandard.Complexity.Cognitive
         $file = self::CONFIG_FILE;
         $overrideFile = null;
+
+        $configs = array_key_exists(ComposerPlugin::EXTRA_KEY, $extra)
+            ? $extra[ComposerPlugin::EXTRA_KEY]
+            : [];
+
         if (is_string($configs)) {
             $file = ltrim($configs, '/\\');
             $overrideFile = "{$rootPath}/" . self::CONFIG_FILE;
+            $configs = [];
+        } elseif (!is_array($configs)) {
             $configs = [];
         }
 
         // Extract config from a separate JSON files
         $fileConfigs = null;
         $overrideConfigs = null;
+
         if (is_file("{$rootPath}/{$file}") && is_readable("{$rootPath}/{$file}")) {
             $content = @file_get_contents("{$rootPath}/{$file}");
-            $fileConfigs = $content ? @json_decode($content, true) : null;
+            $fileConfigs = (is_string($content) && ($content !== ''))
+                ? @json_decode($content, true)
+                : null;
         }
-        if ($overrideFile && is_file($overrideFile) && is_readable($overrideFile)) {
+
+        if (($overrideFile !== null) && is_file($overrideFile) && is_readable($overrideFile)) {
             $overrideContent = @file_get_contents($overrideFile);
-            $overrideConfigs = $overrideContent ? @json_decode($overrideContent, true) : null;
+            $overrideConfigs = (is_string($overrideContent) && ($overrideContent !== ''))
+                ? @json_decode($overrideContent, true)
+                : null;
         }
 
-        is_array($configs) or $configs = [];
-
-        $fileConfigs and $configs = array_merge($configs, (array)$fileConfigs);
-        $overrideConfigs and $configs = array_merge($configs, (array)$overrideConfigs);
+        if ($fileConfigs !== null) {
+            $configs = array_merge($configs, (array) $fileConfigs);
+        }
+        if ($overrideConfigs !== null) {
+            $configs = array_merge($configs, (array) $overrideConfigs);
+        }
 
         return $configs;
     }
 
     /**
-     * @param array $config
-     * @param Io $io
-     * @return array
+     * @param array<mixed> $config
+     * @return array<mixed>
      */
     private function determineWpConfigPath(array $config): array
     {
@@ -239,14 +261,16 @@ final class Requirements
 
             return $config;
         }
+
         $wpConfigPath = $this->paths->wpParent('wp-config.php');
         if (!file_exists($wpConfigPath)) {
             $config[Config::WP_CONFIG_PATH] = $root;
 
             return $config;
         }
+
         $content = file_get_contents($wpConfigPath);
-        if (strpos($content, 'WordPressEnvBridge') === false) {
+        if (($content === false) || !str_contains($content, 'WordPressEnvBridge')) {
             $config[Config::WP_CONFIG_PATH] = $root;
 
             return $config;

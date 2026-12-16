@@ -13,17 +13,42 @@ namespace WeCodeMore\WpStarter\Tests;
 
 use Composer\Composer;
 use Composer\Config as ComposerConfig;
+use Composer\IO\IOInterface;
 use Composer\Package\RootPackage;
 use Composer\Util\Filesystem as ComposerFilesystem;
 use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
+use Symfony\Component\Process\ExecutableFinder;
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Config\Validator;
+use WeCodeMore\WpStarter\Env\WordPressEnvBridge;
 use WeCodeMore\WpStarter\Io\Io;
 use WeCodeMore\WpStarter\Util;
 
 abstract class TestCase extends \PHPUnit\Framework\TestCase
 {
     use MockeryPHPUnitIntegration;
+
+    private const LOCATOR_KEYS = [
+        Config::class,
+        Util\Paths::class,
+        Io::class,
+        IOInterface::class,
+        Composer::class,
+        ComposerFilesystem::class,
+        ComposerConfig::class,
+        Util\Filesystem::class,
+        Util\UrlDownloader::class,
+        Util\FileContentBuilder::class,
+        Util\OverwriteHelper::class,
+        Util\Salter::class,
+        Util\PackageFinder::class,
+        Util\WpConfigSectionEditor::class,
+        Util\MuPluginList::class,
+        WordPressEnvBridge::class,
+        Util\SystemProcess::class,
+        ExecutableFinder::class,
+        Util\DbChecker::class,
+    ];
 
     /** @var list<string> */
     private array $tempDirs = [];
@@ -153,5 +178,58 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
         $composer->setConfig($this->factoryComposerConfig($root));
 
         return $composer;
+    }
+
+    /**
+     * @param object ...$objects
+     * @return Util\Locator
+     */
+    final protected function factoryLocator(object ...$objects): Util\Locator
+    {
+        $services = [];
+        foreach ($objects as $object) {
+            $services[$this->locatorKeyFor($object)] = $object;
+        }
+
+        $io = $services[IOInterface::class] ?? null;
+        if (!($io instanceof IOInterface)) {
+            $io = new TestIo();
+            $services[IOInterface::class] = $io;
+        }
+
+        $paths = $services[Util\Paths::class] ?? null;
+        if (!($paths instanceof Util\Paths)) {
+            $paths = $this->factoryPaths();
+            $services[Util\Paths::class] = $paths;
+        }
+
+        $services[Io::class] ??= new Io($io);
+        $services[Config::class] ??= $this->factoryConfig([], $paths);
+        $services[Composer::class] ??= $this->factoryComposer();
+        $services[ComposerFilesystem::class] ??= new ComposerFilesystem();
+
+        $locator = (new \ReflectionClass(Util\Locator::class))->newInstanceWithoutConstructor();
+
+        return Util\Locator::override($locator, $services);
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param T $object
+     * @return class-string<T>
+     */
+    private function locatorKeyFor(object $object): string
+    {
+        foreach (self::LOCATOR_KEYS as $class) {
+            if (is_a($object, $class)) {
+                /** @var class-string<T> */
+                return $class;
+            }
+        }
+
+        throw new \InvalidArgumentException(
+            sprintf('Locator does not support objects of type %s.', $object::class)
+        );
     }
 }
