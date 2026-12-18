@@ -186,12 +186,15 @@ final class ComposerPlugin implements
     /**
      * @param Util\SelectedStepsFactory $factory
      * @return void
+     * @throws \RuntimeException On Composer install/update, when a blocking step fails.
      *
      * phpcs:disable Inpsyde.CodeQuality.FunctionLength
+     * phpcs:disable Generic.Metrics.CyclomaticComplexity
      */
     public function run(Util\SelectedStepsFactory $factory): void
     {
         // phpcs:enable Inpsyde.CodeQuality.FunctionLength
+        // phpcs:enable Generic.Metrics.CyclomaticComplexity
         ($this->mode === self::MODE_NONE) and $this->mode = self::MODE_COMMAND;
 
         /*
@@ -222,6 +225,7 @@ final class ComposerPlugin implements
 
         $this->convertErrorsToExceptions();
         $exit = 0;
+        $failedBlockingStep = null;
 
         try {
             $this->loadExtensions();
@@ -244,9 +248,12 @@ final class ComposerPlugin implements
                 ? Step\Steps::commandMode($this->locator, $this->composer)
                 : Step\Steps::composerMode($this->locator, $this->composer);
 
-            $runner
+            $result = $runner
                 ->addStep(...$this->factoryStepsToRun($factory))
                 ->run($this->locator->config(), $this->locator->paths());
+
+            (($result & Step\Step::ERROR) === Step\Step::ERROR) and $exit = 1;
+            $failedBlockingStep = $runner->failedBlockingStep();
         } catch (\Throwable $throwable) {
             $exit = 1;
 
@@ -263,6 +270,17 @@ final class ComposerPlugin implements
             if ($this->mode === self::MODE_COMMAND) {
                 exit($exit);
             }
+        }
+
+        // On Composer install/update, a failed blocking step means the project can't work:
+        // throwing makes Composer exit with a non-zero code.
+        if ($failedBlockingStep !== null) {
+            throw new \RuntimeException(
+                sprintf(
+                    "WP Starter step '%s' failed, the project can not work.",
+                    $failedBlockingStep
+                )
+            );
         }
     }
 

@@ -41,7 +41,7 @@ The (current) list of default WP Starter steps is (in order of execution):
 
 ### Clarification on "Notes" above
 
-- "*blocking*" indicates a step that in case of failure will prevent WP Starter to proceed with subsequent steps.
+- "*blocking*" indicates a step that in case of failure will prevent WP Starter to proceed with subsequent steps. When WP Starter runs on `composer install` or `composer update`, the failure of a blocking step also makes Composer fail with a non-zero exit code. When running the `composer wpstarter` command, the exit code is non-zero if any step fails.
 - "*create file*" indicates a step will create a file from a template.
 - "*optional*" indicates a step that (might) ask the user a confirmation before running
 

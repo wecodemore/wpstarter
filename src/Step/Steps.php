@@ -30,6 +30,7 @@ final class Steps implements PostProcessStep, \Countable
     private bool $running = false;
     private string $runningScripts = '';
     private bool $isCommandMode;
+    private ?string $failedBlockingStep = null;
 
     /** @var array<string, array<mixed>> */
     private array $scripts;
@@ -173,6 +174,8 @@ final class Steps implements PostProcessStep, \Countable
             $step = $this->steps->current();
 
             if (!$this->runStep($step, $config, $io, $paths)) {
+                $this->failedBlockingStep = $step->name();
+
                 return Step::ERROR;
             }
 
@@ -188,6 +191,16 @@ final class Steps implements PostProcessStep, \Countable
         $this->running = false;
 
         return $this->finalMessage($io);
+    }
+
+    /**
+     * Name of the blocking step that failed and stopped the run, if any.
+     *
+     * @return string|null
+     */
+    public function failedBlockingStep(): ?string
+    {
+        return $this->failedBlockingStep;
     }
 
     /**
