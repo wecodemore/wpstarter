@@ -20,6 +20,7 @@ class DummyStep implements Step
     public string $name = 'dummy';
     public bool $allowed = true;
     public bool $success = true;
+    public bool $ran = false;
 
     /**
      * @return string
@@ -46,6 +47,8 @@ class DummyStep implements Step
      */
     public function run(Config $config, Paths $paths): int
     {
+        $this->ran = true;
+
         return $this->success ? Step::SUCCESS : Step::ERROR;
     }
 
