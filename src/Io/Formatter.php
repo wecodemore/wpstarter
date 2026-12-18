@@ -22,20 +22,11 @@ final readonly class Formatter
      */
     public function ensureLinesLength(int $lineLength, string ...$lines): array
     {
-        if ($lines === []) {
-            return [];
-        }
-
         $lines = $this->splitLinesByLineEnding(...$lines);
         $normalized = [];
 
         foreach ($lines as $line) {
-            if ($this->trimLine($line) === '') {
-                $normalized[] = $line;
-                continue;
-            }
-
-            $normalizedByLength = $this->normalizeLength(trim($line), $lineLength);
+            $normalizedByLength = $this->normalizeLength($line, $lineLength);
             foreach ($normalizedByLength as $normalizedLine) {
                 $normalized[] = $normalizedLine;
             }
@@ -109,7 +100,7 @@ final readonly class Formatter
                 continue;
             }
 
-            $length = self::DEFAULT_LINE_LENGTH - (strlen($this->trimLine($prefix)) + 1);
+            $length = self::DEFAULT_LINE_LENGTH - ($prefixLen + 1);
             $innerLines = $this->ensureLinesLength($length, $item);
             $list[] = $prefix . array_shift($innerLines);
             foreach ($innerLines as $innerLine) {
@@ -184,7 +175,7 @@ final readonly class Formatter
 
         // Will later ensure empty lines on top and on bottom, so remove if they're already there.
         $count = count($lines);
-        $firstLineIsEmpty = $this->trimLine($lines[0]) === '';
+        $firstLineIsEmpty = $this->trimLine($lines[0] ?? '') === '';
         $lastLineIsEmpty = ($count > 1) && ($this->trimLine($lines[$count - 1]) === '');
         if ($firstLineIsEmpty) {
             array_shift($lines);
@@ -222,16 +213,12 @@ final readonly class Formatter
 
     /**
      * @param string ...$lines
-     * @return array<string>
+     * @return list<non-empty-string>
      */
     private function splitLinesByLineEnding(string ...$lines): array
     {
         $split = [];
         foreach ($lines as $line) {
-            if ($this->trimLine($line) === '') {
-                $split[] = '';
-            }
-
             /** @var list<string> $innerLines */
             $innerLines = preg_split('~\n+~', trim($line)) ?: [];
             foreach ($innerLines as $innerLine) {

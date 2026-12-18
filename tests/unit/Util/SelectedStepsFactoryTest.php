@@ -21,7 +21,6 @@ use WeCodeMore\WpStarter\Step\CheckPathStep;
 use WeCodeMore\WpStarter\Step\FlushEnvCacheStep;
 use WeCodeMore\WpStarter\Step\IndexStep;
 use WeCodeMore\WpStarter\Step\MuLoaderStep;
-use WeCodeMore\WpStarter\Step\Step;
 use WeCodeMore\WpStarter\Step\WpConfigStep;
 use WeCodeMore\WpStarter\Tests\Fixtures\SelectedStepsFactory\ThrowingStep;
 use WeCodeMore\WpStarter\Tests\TestCase;
@@ -79,7 +78,7 @@ class SelectedStepsFactoryTest extends TestCase
         $factory = new SelectedStepsFactory($flags, ...$names);
 
         /** @var array<string, mixed> $settings */
-        static::assertSame($expected, $this->selectNames($factory, $settings));
+        static::assertSame($expected, $this->selectedStepNames($factory, $settings));
         static::assertSame('', $factory->lastError());
         static::assertSame('', $factory->lastFatalError());
     }
@@ -98,7 +97,7 @@ class SelectedStepsFactoryTest extends TestCase
         $factory = new SelectedStepsFactory($flags, ...$names);
 
         /** @var array<string, mixed> $settings */
-        static::assertSame($expected, $this->selectNames($factory, $settings));
+        static::assertSame($expected, $this->selectedStepNames($factory, $settings));
         static::assertMatchesRegularExpression($errorRegex, $factory->lastError());
     }
 
@@ -112,7 +111,7 @@ class SelectedStepsFactoryTest extends TestCase
         $customSteps = [$name => $class, 'test-step-two' => TestStepTwo::class];
         $all = array_keys(ComposerPlugin::defaultSteps());
 
-        $selected = $this->selectNames($factory, [Config::CUSTOM_STEPS => $customSteps]);
+        $selected = $this->selectedStepNames($factory, [Config::CUSTOM_STEPS => $customSteps]);
 
         static::assertSame([...$all, 'test-step-two'], $selected);
         static::assertMatchesRegularExpression(
@@ -134,7 +133,7 @@ class SelectedStepsFactoryTest extends TestCase
         $factory = new SelectedStepsFactory($flags, ...$names);
 
         /** @var array<string, mixed> $settings */
-        static::assertSame([], $this->selectNames($factory, $settings));
+        static::assertSame([], $this->selectedStepNames($factory, $settings));
         static::assertMatchesRegularExpression($errorRegex, $factory->lastFatalError());
     }
 
@@ -143,10 +142,10 @@ class SelectedStepsFactoryTest extends TestCase
     {
         $factory = SelectedStepsFactory::autorun();
 
-        $this->selectNames($factory, [Config::SKIP_STEPS => ['foo']]);
+        $this->selectedStepNames($factory, [Config::SKIP_STEPS => ['foo']]);
         static::assertNotSame('', $factory->lastError());
 
-        $this->selectNames($factory);
+        $this->selectedStepNames($factory);
         static::assertSame('', $factory->lastError());
     }
 
@@ -156,7 +155,7 @@ class SelectedStepsFactoryTest extends TestCase
         $io = new TestIo(IOInterface::VERBOSE);
         $factory = new SelectedStepsFactory(self::CMD, 'build-wpconfig');
 
-        $this->selectNames($factory, [], $io);
+        $this->selectedStepNames($factory, [], $io);
 
         static::assertMatchesRegularExpression(
             '/build-wpconfig.+deprecated.+wpconfig/is',
@@ -220,7 +219,7 @@ class SelectedStepsFactoryTest extends TestCase
         /** @var list<string> $names */
         $factory = new SelectedStepsFactory($flags, ...$names);
 
-        $selected = $this->selectNames(
+        $selected = $this->selectedStepNames(
             $factory,
             self::$customSteps + self::$commandSteps + self::SKIP_INDEX,
             $io
@@ -251,12 +250,101 @@ class SelectedStepsFactoryTest extends TestCase
         $io = new TestIo();
         $factory = new SelectedStepsFactory(self::LIST);
 
-        $this->selectNames($factory, self::$customSteps + self::$commandSteps, $io);
+        $this->selectedStepNames($factory, self::$customSteps + self::$commandSteps, $io);
 
         static::assertTrue($io->hasOutputThatMatches('~test-step-one(</\w+>)?\*~'));
         static::assertFalse($io->hasOutputThatMatches('~test-step-two(</\w+>)?\*~'));
         static::assertTrue($io->hasOutputThatMatches('/single line doc bloc/i'));
         static::assertTrue($io->hasOutputThatMatches('/multi-line doc bloc/i'));
+    }
+
+    #[Test]
+    public function listModeOutput(): void
+    {
+        self::loadFixtures();
+
+        $io = new TestIo();
+        $defaults = array_keys(ComposerPlugin::defaultSteps());
+        $settings = self::$customSteps + self::$commandSteps + [Config::SKIP_STEPS => $defaults];
+        $names = $this->selectedStepNames(new SelectedStepsFactory(self::LIST), $settings, $io);
+        $output = implode(' ', $io->outputs());
+
+        foreach ($names as $name) {
+            static::assertMatchesRegularExpression("/>{$name}</i", $output);
+            static::assertSame(1, substr_count($output, "/>{$name}</i"));
+        }
+
+        static::assertMatchesRegularExpression('/\* command only/i', $output);
+
+        // one * per command step + 1 for the "command only" note
+        static::assertSame(substr_count($output, '*'), count(self::$commandSteps) + 1);
+
+        static::assertMatchesRegularExpression(
+            sprintf('/%d step.+?not.+?included/i', count($defaults)),
+            $output
+        );
+    }
+
+    #[Test]
+    public function listModePrintsNoCommandOnlyLegendWithoutCommandSteps(): void
+    {
+        $io = new TestIo();
+
+        $this->selectedStepNames(new SelectedStepsFactory(self::LIST), [], $io);
+
+        static::assertTrue($this->isListed($io, IndexStep::NAME));
+        static::assertFalse($io->hasOutputThatMatches('/command only/i'));
+    }
+
+    #[Test]
+    #[DataProvider('provideExclusionNotes')]
+    public function listModePrintsExactExclusionNote(
+        int $flags,
+        array $names,
+        array $toSkipInConfig,
+        int $expectedSkipByConfig,
+        int $expectedSkipByCommand
+    ): void {
+
+        $io = new TestIo();
+        /** @var list<string> $names */
+        $factory = new SelectedStepsFactory($flags, ...$names);
+
+        $this->selectedStepNames($factory, [Config::SKIP_STEPS => $toSkipInConfig], $io);
+
+        $output = implode(' ', array_map('trim', $io->outputs()));
+
+        $byConfigRegex = sprintf("/%d.+?step.+?excluded.+?composer\.json/i", $expectedSkipByConfig);
+        $byCommandRegex = sprintf('/%d.+?step.+?skipped.+?command/i', $expectedSkipByCommand);
+
+        ($expectedSkipByConfig > 0)
+            ? static::assertMatchesRegularExpression($byConfigRegex, $output)
+            : static::assertDoesNotMatchRegularExpression($byConfigRegex, $output);
+
+        ($expectedSkipByCommand > 0)
+            ? static::assertMatchesRegularExpression($byCommandRegex, $output)
+            : static::assertDoesNotMatchRegularExpression($byCommandRegex, $output);
+    }
+
+    #[Test]
+    #[DataProvider('provideSkipNoticeCases')]
+    public function stepsSkippedByConfigAreReportedOnlyInVerboseAutorun(
+        int $flags,
+        int $verbosity,
+        bool $expectedSkipped
+    ): void {
+
+        /** @var 1|2|4|8|16 $verbosity */
+        $io = new TestIo($verbosity);
+
+        $this->selectedStepNames(new SelectedStepsFactory($flags), self::SKIP_INDEX, $io);
+
+        $output = implode(' ', array_map('trim', $io->outputs()));
+
+        $regex = sprintf('/%s.+?skipped+.+?config/i', IndexStep::NAME);
+        $expectedSkipped
+            ? static::assertMatchesRegularExpression($regex, $output)
+            : static::assertDoesNotMatchRegularExpression($regex, $output);
     }
 
     #[Test]
@@ -266,7 +354,7 @@ class SelectedStepsFactoryTest extends TestCase
         $factory = new SelectedStepsFactory(self::LIST);
         $settings = [Config::CUSTOM_STEPS => ['missing' => 'Acme\\Missing\\Step']];
 
-        $this->selectNames($factory, $settings, $io);
+        $this->selectedStepNames($factory, $settings, $io);
 
         static::assertFalse($this->isListed($io, 'missing'));
         static::assertMatchesRegularExpression(
@@ -469,10 +557,62 @@ class SelectedStepsFactoryTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{int, list<string>, list<string>, int, int}>
+     */
+    public static function provideExclusionNotes(): iterable
+    {
+        $optOut = self::LIST | self::OPT_OUT;
+
+        yield 'one by config' => [
+            self::LIST,
+            [],
+            [IndexStep::NAME],
+            1, // by config
+            0, // by input
+        ];
+        yield 'one by input' => [
+            $optOut,
+            [IndexStep::NAME],
+            [],
+            0, // by config
+            1, // by input
+        ];
+        yield 'many by input' => [
+            $optOut,
+            [IndexStep::NAME, WpConfigStep::NAME],
+            [],
+            0, // by config
+            2, // by input
+        ];
+        yield 'by config and by input' => [
+            $optOut,
+            [CheckPathStep::NAME],
+            [IndexStep::NAME, WpConfigStep::NAME],
+            2, // by config
+            1, // by input
+        ];
+    }
+
+    /**
+     * @return iterable<string, array{int, int, bool}>
+     */
+    public static function provideSkipNoticeCases(): iterable
+    {
+        yield 'autorun' => [0, IOInterface::VERBOSE, true];
+        yield 'autorun, not verbose' => [0, IOInterface::NORMAL, false];
+        yield 'command' => [self::CMD, IOInterface::VERBOSE, false];
+        yield 'list' => [self::LIST, IOInterface::VERBOSE, false];
+    }
+
+    /**
      * @return iterable<string, array{string, string|null}>
      */
     public static function provideAliases(): iterable
     {
+        yield 'build prefix stripped, special chars kept' => [
+            'build-' . MuLoaderStep::NAME,
+            MuLoaderStep::NAME,
+        ];
         yield 'exact name' => [WpConfigStep::NAME, WpConfigStep::NAME];
         yield 'exact name with special chars' => [MuLoaderStep::NAME, MuLoaderStep::NAME];
         yield 'special chars stripped' => ['wp-config', WpConfigStep::NAME];
@@ -503,9 +643,9 @@ class SelectedStepsFactoryTest extends TestCase
      * @param SelectedStepsFactory $factory
      * @param array<string, mixed> $settings
      * @param TestIo|null $io
-     * @return array
+     * @return list<non-empty-string>
      */
-    private function selectNames(
+    private function selectedStepNames(
         SelectedStepsFactory $factory,
         array $settings = [],
         ?TestIo $io = null
@@ -519,8 +659,14 @@ class SelectedStepsFactoryTest extends TestCase
         );
 
         $steps = $factory->selectAndFactory($locator, $this->factoryComposer());
+        $names = [];
+        foreach ($steps as $step) {
+            $name = $step->name();
+            static::assertFalse($name === '');
+            $names[] = $name;
+        }
 
-        return array_map(static fn (Step $step): string => $step->name(), $steps);
+        return $names;
     }
 
     /**

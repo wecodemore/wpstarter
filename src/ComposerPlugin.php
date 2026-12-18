@@ -437,12 +437,11 @@ final class ComposerPlugin implements
     private function psr4LoaderFor(string $namespace, string $dir): callable
     {
         // An empty namespace is a PSR-4 fallback dir, matching any class.
-        $namespace = trim($namespace, '\\');
+        $namespace = trim($namespace, '\\/');
         $prefix = ($namespace === '') ? '' : "{$namespace}\\";
-        $dir = rtrim($dir, '/\\');
 
         return static function (string $class) use ($prefix, $dir): void {
-            if (($prefix !== '') && (stripos($class, $prefix) !== 0)) {
+            if (stripos($class, $prefix) !== 0) {
                 return;
             }
 
@@ -514,11 +513,7 @@ final class ComposerPlugin implements
             }
             $fullpath = $filesystem->normalizePath("{$path}/{$dir}");
             if (is_dir($fullpath)) {
-                spl_autoload_register(
-                    $this->psr4LoaderFor(rtrim($namespace, '\\/'), $fullpath),
-                    true,
-                    true
-                );
+                spl_autoload_register($this->psr4LoaderFor($namespace, $fullpath), true, true);
             }
         }
     }

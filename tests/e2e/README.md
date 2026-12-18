@@ -12,7 +12,7 @@ This runs test into Docker via docker-compose, both are a requirement to run e2e
 
 Note: Docker services will still be running after the tests. This alos allows to run the tests
 multipel times (e.g. with different `--filter`). To stop the containers, and remove network and
-volumes run `composer test:e2e:stop`.
+volumes run `composer test:e2e:down`.
 
 ## Scenarios
 

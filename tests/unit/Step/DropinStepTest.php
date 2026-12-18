@@ -166,6 +166,25 @@ class DropinStepTest extends TestCase
     }
 
     #[Test]
+    public function messagesDoNotPileUpWhenRunningAgain(): void
+    {
+        $this->downloader->expects('save')->times(4)->andReturn(true, true, false, false);
+        $this->downloader->allows('error')->andReturn('Connection refused');
+        $step = $this->factoryStep('db.php', self::URL);
+        $step->allowed(...$this->args());
+
+        $step->run(...$this->args());
+        $success = $step->success();
+        $step->run(...$this->args());
+        static::assertSame($success, $step->success());
+
+        $step->run(...$this->args());
+        $error = $step->error();
+        $step->run(...$this->args());
+        static::assertSame($error, $step->error());
+    }
+
+    #[Test]
     public function existingTargetIsPreservedWhenOverwriteIsPrevented(): void
     {
         $this->createFiles($this->root, ['public/wp-content/db.php' => 'original']);

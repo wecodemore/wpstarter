@@ -86,12 +86,12 @@
             "Composer\\Config::disableProcessTimeout",
             "docker compose -f tests/e2e/docker/docker-compose.yml run --rm --build phpunit --order-by=random --colors=always"
         ],
-        "test:e2e:stop": "docker compose -f tests/e2e/docker/docker-compose.yml down",
+        "test:e2e:down": "docker compose -f tests/e2e/docker/docker-compose.yml down --volumes",
         "qa": [
-            "@cs",
             "@sa",
             "@test:unit",
-            "@test:integration"
+            "@test:integration",
+            "@cs"
         ]
     },
     "extra": {

@@ -137,9 +137,36 @@ class ConfigPrinterTest extends TestCase
         $io = new TestIo();
         $printer = new ConfigPrinter($this->factoryLocator($io));
 
-        $this->expectExceptionMessageMatches('/invalid.+path/i');
-        $printer->printConfig($param);
+        try {
+            $printer->printConfig($param);
+            static::fail('Expected an error for an unknown path.');
+        } catch (\Error $error) {
+            static::assertMatchesRegularExpression('/invalid.+path/i', $error->getMessage());
+        }
+
         static::assertSame([], $io->outputs());
+    }
+
+    #[Test]
+    public function pathsPrefixIsCaseInsensitive(): void
+    {
+        $paths = $this->factoryPaths();
+        $config = $this->factoryConfig([], $paths);
+
+        static::assertSame($paths->root(), $this->printAndDecode($config, 'PATHS.root', $paths));
+    }
+
+    #[Test]
+    public function printedJsonIsReadable(): void
+    {
+        $value = "https://example.com/caff\u{E8}/\u{2028}";
+        $config = $this->factoryConfig(['acme' => $value]);
+        $config->appendValidator('acme', static fn (mixed $value): mixed => $value);
+        $io = new TestIo();
+
+        (new ConfigPrinter($this->factoryLocator($io, $config)))->printConfig('acme');
+
+        static::assertSame("\"{$value}\"", trim(implode('', $io->outputs())));
     }
 
     /**

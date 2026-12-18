@@ -15,6 +15,7 @@ use Composer\IO\IOInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use WeCodeMore\WpStarter\Io\Formatter;
 use WeCodeMore\WpStarter\Io\Io;
 use WeCodeMore\WpStarter\Io\Question;
 use WeCodeMore\WpStarter\Tests\TestCase;
@@ -37,9 +38,25 @@ class IoTest extends TestCase
         static::assertGreaterThan(1, count($outputs));
         static::assertSame([], $composerIo->errors());
         foreach ($outputs as $line) {
-            static::assertMatchesRegularExpression('/^ +\S/', $line);
+            static::assertMatchesRegularExpression('/^ {2}\S/', $line);
         }
         static::assertSame(self::LONG_TEXT, implode(' ', array_map('trim', $outputs)));
+    }
+
+    #[Test]
+    #[DataProvider('listIndentProvider')]
+    public function writeIndentsWrappedLinesOfListItems(string $indent): void
+    {
+        $composerIo = new TestIo();
+
+        (new Io($composerIo))->write("{$indent}- " . self::LONG_TEXT);
+
+        $outputs = $composerIo->outputs();
+        static::assertGreaterThan(1, count($outputs));
+        static::assertStringStartsWith('  - Lorem', (string) array_shift($outputs));
+        foreach ($outputs as $line) {
+            static::assertMatchesRegularExpression('/^ {4}\S/', $line);
+        }
     }
 
     #[Test]
@@ -57,7 +74,7 @@ class IoTest extends TestCase
     {
         $composerIo = new TestIo();
 
-        (new Io($composerIo))->writeComment(self::LONG_TEXT);
+        static::assertTrue((new Io($composerIo))->writeComment(self::LONG_TEXT));
 
         static::assertGreaterThan(1, count($composerIo->outputs()));
         foreach ($composerIo->outputs() as $line) {
@@ -91,8 +108,8 @@ class IoTest extends TestCase
                 $ioVerbose->writeIfVerbose('Details here');
                 break;
             case 'writeCommentIfVerbose':
-                $ioNormal->writeCommentIfVerbose('Details here');
-                $ioVerbose->writeCommentIfVerbose('Details here');
+                static::assertTrue($ioNormal->writeCommentIfVerbose('Details here'));
+                static::assertTrue($ioVerbose->writeCommentIfVerbose('Details here'));
                 break;
             case 'writeErrorIfVerbose':
                 $ioNormal->writeErrorIfVerbose('Details here');
@@ -159,7 +176,12 @@ class IoTest extends TestCase
         };
 
         $lines = $isError ? $composerIo->errors() : $composerIo->outputs();
-        static::assertNotEmpty(preg_grep('/^<bg=blue;fg=white>.*Message.*<\/>$/', $lines));
+        $formatter = new Formatter();
+        $expected = str_starts_with($method, 'centered')
+            ? $formatter->createCenteredBlock('<bg=blue;fg=white>', '</>', 'Message')
+            : $formatter->createFilledBlock('<bg=blue;fg=white>', '</>', 'Message');
+        static::assertSame($expected, $lines);
+        static::assertSame([], $isError ? $composerIo->outputs() : $composerIo->errors());
     }
 
     #[Test]
@@ -175,6 +197,14 @@ class IoTest extends TestCase
     }
 
     #[Test]
+    public function askConfirmDefaultsToYes(): void
+    {
+        $composerIo = new TestIo(answers: [null]);
+
+        static::assertTrue((new Io($composerIo))->askConfirm(['Continue?']));
+    }
+
+    #[Test]
     public function askFormatsQuestionAsBlock(): void
     {
         $composerIo = new TestIo(answers: ['b']);
@@ -186,6 +216,7 @@ class IoTest extends TestCase
         $asked = $composerIo->questions()[0] ?? '';
         static::assertMatchesRegularExpression('~<question>.*pick one.*</question>~i', $asked);
         static::assertMatchesRegularExpression('~option a.+?option b~i', $asked);
+        static::assertSame('', $composerIo->allOutput());
     }
 
     #[Test]
@@ -211,6 +242,7 @@ class IoTest extends TestCase
 
         static::assertSame('n', $answer);
         static::assertCount(5, $composerIo->questions());
+        static::assertTrue($composerIo->hasErrorThatMatches('/tries/i'));
         static::assertTrue($composerIo->hasErrorThatMatches('/default.+?No/i'));
     }
 
@@ -232,6 +264,15 @@ class IoTest extends TestCase
 
         static::assertNull($answer);
         static::assertSame([], $composerIo->questions());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function listIndentProvider(): iterable
+    {
+        yield 'no indent' => [''];
+        yield 'indent' => ['  '];
     }
 
     /**

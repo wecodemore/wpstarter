@@ -112,11 +112,13 @@ class WordPressEnvBridgeTest extends TestCase
     public function readIgnoresServerSuperglobalForHttpVars(): void
     {
         $_SERVER['HTTP_WPS_TEST_SERVER'] = 'client controlled';
+        $_SERVER['http_wps_test_lower'] = 'client controlled';
         $_ENV['HTTP_WPS_TEST_ENV'] = 'from env';
 
         $bridge = WordPressEnvBridge::new();
 
         static::assertNull($bridge->read('HTTP_WPS_TEST_SERVER'));
+        static::assertNull($bridge->read('http_wps_test_lower'));
         static::assertSame('from env', $bridge->read('HTTP_WPS_TEST_ENV'));
     }
 
@@ -215,14 +217,29 @@ class WordPressEnvBridgeTest extends TestCase
     }
 
     #[Test]
-    public function writeDoesNotSetHttpVarsInServerSuperglobal(): void
+    #[DataProvider('httpVarNameProvider')]
+    public function writeDoesNotSetHttpVarsInServerSuperglobal(string $name): void
     {
         $bridge = WordPressEnvBridge::new();
-        $bridge->write('HTTP_WPS_TEST_NEW', 'new');
+        $bridge->write($name, 'new');
 
-        static::assertSame('new', $_ENV['HTTP_WPS_TEST_NEW'] ?? null);
-        static::assertArrayNotHasKey('HTTP_WPS_TEST_NEW', $_SERVER);
-        static::assertSame('new', $bridge->read('HTTP_WPS_TEST_NEW'));
+        static::assertSame('new', $_ENV[$name] ?? null);
+        static::assertArrayNotHasKey($name, $_SERVER);
+        static::assertSame('new', $bridge->read($name));
+    }
+
+    #[Test]
+    #[DataProvider('httpVarNameProvider')]
+    public function dumpCachedDoesNotSetHttpVarsInServerSuperglobal(string $name): void
+    {
+        $this->simulateLoadedVars([$name => 'http']);
+        $file = $this->createTempDir() . '/cache.php';
+
+        static::assertTrue(WordPressEnvBridge::new()->dumpCached($file));
+
+        $content = (string) file_get_contents($file);
+        static::assertStringContainsString("\$_ENV['{$name}'] = 'http';", $content);
+        static::assertStringNotContainsString("\$_SERVER['{$name}']", $content);
     }
 
     #[Test]
@@ -257,8 +274,8 @@ class WordPressEnvBridgeTest extends TestCase
             static::fail('Writing an actual environment variable should fail.');
         } catch (\BadMethodCallException $exception) {
             $trace = $exception->getTraceAsString();
-            static::assertStringContainsString('DB_PASSWORD', $trace);
             static::assertStringNotContainsString('s3cret', $trace);
+            static::assertStringContainsString('SensitiveParameterValue', $trace);
         } finally {
             // phpcs:ignore WordPress.PHP.IniSet
             ini_set('zend.exception_ignore_args', (string) $ignoreArgs);
@@ -533,6 +550,15 @@ class WordPressEnvBridgeTest extends TestCase
         yield 'env type is not lowercased' => ['WP_ENV', 'Staging', 'Staging'];
         yield 'unfiltered constant' => ['SUNRISE', 'on', 'on'];
         yield 'unknown var' => ['WPS_TEST_CUSTOM', 'true', 'true'];
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function httpVarNameProvider(): iterable
+    {
+        yield 'uppercase' => ['HTTP_WPS_TEST_NEW'];
+        yield 'lowercase' => ['http_wps_test_new'];
     }
 
     /**

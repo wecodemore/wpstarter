@@ -313,6 +313,32 @@ class ValidatorTest extends TestCase
     }
 
     #[Test]
+    public function validateDropinsSkipsInvalidDropinsBeforeValidOnes(): void
+    {
+        $url = 'https://example.com/db.php';
+
+        $result = $this->factoryValidator()->validateDropins(['missing.php', $url]);
+
+        $this->assertResult(['db.php' => $url], $result);
+    }
+
+    #[Test]
+    public function validateDropinsExplainsWrongType(): void
+    {
+        $this->expectExceptionMessageMatches('/array/i');
+
+        $this->factoryValidator()->validateDropins(42)->unwrap();
+    }
+
+    #[Test]
+    public function validateBoolOrAskOrUrlOrPathExplainsWrongType(): void
+    {
+        $this->expectExceptionMessageMatches('/url.+?path.+?bool.+?ask/i');
+
+        $this->factoryValidator()->validateBoolOrAskOrUrlOrPath(12)->unwrap();
+    }
+
+    #[Test]
     public function validateDropinsErrorsWithoutValidDropins(): void
     {
         $validator = $this->factoryValidator();
@@ -446,6 +472,7 @@ class ValidatorTest extends TestCase
         yield 'with colon' => ['foo:bar', self::INVALID];
         yield 'with quote' => ['fo"o', self::INVALID];
         yield 'only dots' => ['...', self::INVALID];
+        yield 'only dots and spaces' => ['. .', self::INVALID];
         yield 'double dot inside' => ['foo..bar', self::INVALID];
         yield 'empty' => ['', self::INVALID];
         yield 'not a string' => [1, self::INVALID];
@@ -467,6 +494,8 @@ class ValidatorTest extends TestCase
         yield 'filesystem root' => ['/', '/'];
         yield 'invalid char in part' => ['foo/b?r', self::INVALID];
         yield 'invalid char' => ['fo*o', self::INVALID];
+        yield 'invalid first char in absolute' => ['/*foo', self::INVALID];
+        yield 'invalid part ending with dot' => ['f?o./bar', self::INVALID];
         yield 'empty' => ['', self::INVALID];
         yield 'not a string' => [true, self::INVALID];
     }
@@ -485,6 +514,8 @@ class ValidatorTest extends TestCase
         yield 'invalid char' => ['f!oo', self::INVALID];
         yield 'invalid char in folder' => ['fo"o/*', self::INVALID];
         yield 'double slash' => ['//', self::INVALID];
+        yield 'only double dot' => ['..', self::INVALID];
+        yield 'double dot in name and double slash' => ['foo..//bar', self::INVALID];
         yield 'empty' => ['', self::INVALID];
         yield 'not a string' => [123, self::INVALID];
     }
@@ -516,9 +547,10 @@ class ValidatorTest extends TestCase
             ['first' => 'Foo\\FirstStep', 'second' => 'Foo\\SecondStep'],
         ];
         yield 'invalid class names are skipped' => [
-            ['ok' => 'Foo\\Step', 'bad' => 'Foo\\Not-A-Class', 'num' => 42],
-            ['ok' => 'Foo\\Step'],
+            ['ok' => 'Foo\\Step', 'bad' => 'Foo\\Not-A-Class', 'num' => 42, 'ok2' => 'Foo\\Two'],
+            ['ok' => 'Foo\\Step', 'ok2' => 'Foo\\Two'],
         ];
+        yield 'trailing new line is removed' => [["Foo\\Step\n"], ['Step' => 'Foo\\Step']];
         yield 'no valid class name' => [['Foo\\1Step', 'Foo Bar'], self::INVALID];
         yield 'reserved name' => [['config' => 'Foo\\Step'], self::INVALID];
         yield 'reserved name, not normalized' => [[' Config ' => 'Foo\\Step'], self::INVALID];
@@ -554,6 +586,27 @@ class ValidatorTest extends TestCase
             ],
             ['pre-a' => ['a_func', 'b_func']],
         ];
+        yield 'single callback followed by list' => [
+            ['pre-a' => 'strtolower', 'post-b' => ['strtoupper']],
+            ['pre-a' => ['strtolower'], 'post-b' => ['strtoupper']],
+        ];
+        yield 'not existing array callbacks are skipped when invalid' => [
+            [
+                'pre-a' => [
+                    [new \stdClass(), 'notExisting'],
+                    ['1nvalid', 'bar'],
+                    ['Foo', 'b\\ar'],
+                    ['Foo', 'bar'],
+                ],
+            ],
+            ['pre-a' => [['Foo', 'bar']]],
+        ];
+        yield 'not existing static methods are skipped when invalid' => [
+            ['pre-a' => ['1nvalid::bar', 'Foo::b\\ar', 'Foo::bar:baz', 'Foo::bar']],
+            ['pre-a' => ['Foo::bar']],
+        ];
+        yield 'name with something before prefix' => [['xpre-a' => 'strtolower'], self::INVALID];
+        yield 'name with new line' => [["pre-a\nb" => 'strtolower'], self::INVALID];
         yield 'no valid callback' => [['pre-a' => ['Foo::b-ar']], self::INVALID];
         yield 'name without pre or post' => [['wpconfig' => 'strtolower'], self::INVALID];
         yield 'name with nothing after prefix' => [['pre-' => 'strtolower'], self::INVALID];

@@ -119,7 +119,7 @@ final class DropinStep implements FileCreationStep
      */
     public function error(): string
     {
-        return trim($this->error);
+        return $this->error;
     }
 
     /**
@@ -127,7 +127,7 @@ final class DropinStep implements FileCreationStep
      */
     public function success(): string
     {
-        return trim($this->success);
+        return $this->success;
     }
 
     /**
@@ -151,12 +151,12 @@ final class DropinStep implements FileCreationStep
         $name = basename($destination);
         if (!$this->urlDownloader->save($url, $destination)) {
             $error = $this->urlDownloader->error();
-            $this->error .= "It was not possible to download and save {$name}: {$error}";
+            $this->error = "It was not possible to download and save {$name}: {$error}";
 
             return self::ERROR;
         }
 
-        $this->success .= "<comment>{$name}</comment> downloaded and saved successfully.";
+        $this->success = "<comment>{$name}</comment> downloaded and saved successfully.";
 
         return self::SUCCESS;
     }
@@ -177,12 +177,12 @@ final class DropinStep implements FileCreationStep
             $copied = $this->filesystem->symlinkOrCopyOperation($source, $target, $this->operation);
 
             $copied
-                ? $this->success .= $this->describeSuccess($name)
-                : $this->error .= $this->describeError($name, $source);
+                ? $this->success = $this->describeSuccess($name)
+                : $this->error = $this->describeError($name, $source);
 
             return $copied ? self::SUCCESS : self::ERROR;
         } catch (\Throwable) {
-            $this->error .= $this->describeError($name, $source);
+            $this->error = $this->describeError($name, $source);
 
             return self::ERROR;
         }

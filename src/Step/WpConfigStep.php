@@ -141,9 +141,9 @@ final readonly class WpConfigStep implements FileCreationStep, BlockingStep
             'ENV_REL_PATH' => $envRelDir,
             'REGISTER_THEME_DIR' => $register ? 'true' : 'false',
             'WP_CONTENT_PATH' => $contentRelDir,
-            'WP_CONTENT_URL_RELATIVE' => $this->stripDot($contentRelUrlPath),
+            'WP_CONTENT_URL_RELATIVE' => ltrim($contentRelUrlPath, '/'),
             'WP_INSTALL_PATH' => $wpRelDir,
-            'WP_SITEURL_RELATIVE' => $this->stripDot($wpRelUrlDir),
+            'WP_SITEURL_RELATIVE' => ltrim($wpRelUrlDir, '/'),
         ];
 
         return $this->writeFile($paths, $target, $wpConfigPath, $vars);
@@ -215,23 +215,6 @@ final readonly class WpConfigStep implements FileCreationStep, BlockingStep
         );
 
         return rtrim("/{$path}", '/');
-    }
-
-    /**
-     * @param string $path
-     * @return string
-     */
-    private function stripDot(string $path): string
-    {
-        $path = ltrim($path, '/');
-        if (str_starts_with($path, './')) {
-            $path = (substr($path, 2) ?: '');
-        }
-        if (str_starts_with($path, '../')) {
-            $path = dirname($path);
-        }
-
-        return $path;
     }
 
     /**

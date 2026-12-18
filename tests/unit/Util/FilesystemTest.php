@@ -77,6 +77,19 @@ class FilesystemTest extends TestCase
     }
 
     #[Test]
+    public function writeContentDoesNotTouchFileWhenContentIsUnchanged(): void
+    {
+        $this->createFiles($this->dir, ['file.txt' => 'content']);
+        $file = "{$this->dir}/file.txt";
+        $time = time() - 100;
+        touch($file, $time);
+
+        static::assertTrue($this->sut->writeContent('content', $file));
+        clearstatcache();
+        static::assertSame($time, filemtime($file));
+    }
+
+    #[Test]
     public function writeContentFailsWhenTargetIsDir(): void
     {
         mkdir("{$this->dir}/target");
@@ -111,6 +124,72 @@ class FilesystemTest extends TestCase
         $this->createFiles($this->dir, ['file.txt' => 'x']);
 
         static::assertFalse($this->sut->createDir("{$this->dir}/file.txt"));
+    }
+
+    #[Test]
+    public function createDirFailsInsideFile(): void
+    {
+        $this->createFiles($this->dir, ['file.txt' => 'x']);
+
+        static::assertFalse($this->sut->createDir("{$this->dir}/file.txt/sub"));
+    }
+
+    #[Test]
+    public function createDirGivesParentPermissionsToAllNewDirs(): void
+    {
+        $this->skipOnWindows();
+        $parent = "{$this->dir}/parent";
+        mkdir($parent);
+        chmod($parent, 0777);
+
+        $this->withUmask(0022, fn (): bool => $this->sut->createDir("{$parent}/a/b"));
+
+        static::assertSame(0777, $this->permissions("{$parent}/a"));
+        static::assertSame(0777, $this->permissions("{$parent}/a/b"));
+    }
+
+    #[Test]
+    public function createDirDoesNotChangePermissionsOfExistingDir(): void
+    {
+        $this->skipOnWindows();
+        $parent = "{$this->dir}/parent";
+        mkdir("{$parent}/existing", 0777, true);
+        chmod($parent, 0777);
+        chmod("{$parent}/existing", 0700);
+
+        $this->withUmask(0022, fn (): bool => $this->sut->createDir("{$parent}/existing"));
+
+        static::assertSame(0700, $this->permissions("{$parent}/existing"));
+    }
+
+    #[Test]
+    public function copyDirGivesParentPermissionsToNewDir(): void
+    {
+        $this->skipOnWindows();
+        $this->createFiles($this->dir, ['source/a.txt' => 'a']);
+        $parent = "{$this->dir}/parent";
+        mkdir($parent);
+        chmod($parent, 0777);
+
+        $this->withUmask(
+            0022,
+            fn (): bool => $this->sut->copyDir("{$this->dir}/source", "{$parent}/target")
+        );
+
+        static::assertSame(0777, $this->permissions("{$parent}/target"));
+        static::assertSame('a', file_get_contents("{$parent}/target/a.txt"));
+    }
+
+    #[Test]
+    public function copyFileReplacesLinkWithoutChangingLinkedFile(): void
+    {
+        $this->skipIfFileLinksUnsupported();
+        $this->createFiles($this->dir, ['source.txt' => 'new', 'linked.txt' => 'linked']);
+        symlink("{$this->dir}/linked.txt", "{$this->dir}/t.txt");
+
+        static::assertTrue($this->sut->copyFile("{$this->dir}/source.txt", "{$this->dir}/t.txt"));
+        static::assertSame('new', file_get_contents("{$this->dir}/t.txt"));
+        static::assertSame('linked', file_get_contents("{$this->dir}/linked.txt"));
     }
 
     #[Test]
@@ -250,6 +329,82 @@ class FilesystemTest extends TestCase
         static::assertTrue($this->sut->symlink("{$this->dir}/target.txt", "{$this->dir}/link.txt"));
         static::assertTrue($this->sut->isLink("{$this->dir}/link.txt"));
         static::assertSame('content', file_get_contents("{$this->dir}/link.txt"));
+    }
+
+    #[Test]
+    public function symlinkCreatesRelativeLinksForAbsolutePaths(): void
+    {
+        $this->skipOnWindows();
+        $this->createFiles($this->dir, ['target/a.txt' => 'a', 'links/.gitkeep' => '']);
+
+        static::assertTrue($this->sut->symlink("{$this->dir}/target", "{$this->dir}/links/dir"));
+        static::assertSame('../target', rtrim((string) readlink("{$this->dir}/links/dir"), '/'));
+    }
+
+    #[Test]
+    public function symlinkSupportsRelativeLinkPath(): void
+    {
+        $this->skipOnWindows();
+        $this->createFiles($this->dir, ['target/a.txt' => 'a']);
+
+        $cwd = (string) getcwd();
+        chdir($this->dir);
+        try {
+            static::assertTrue($this->sut->symlink("{$this->dir}/target", 'link'));
+        } finally {
+            chdir($cwd);
+        }
+
+        static::assertSame("{$this->dir}/target", readlink("{$this->dir}/link"));
+    }
+
+    #[Test]
+    public function symlinkReplacesExistingFile(): void
+    {
+        $this->skipIfDirLinksUnsupported();
+        $this->createFiles($this->dir, ['target/a.txt' => 'a', 'link' => 'regular file']);
+
+        static::assertTrue($this->sut->symlink("{$this->dir}/target", "{$this->dir}/link"));
+        static::assertSame('a', file_get_contents("{$this->dir}/link/a.txt"));
+    }
+
+    #[Test]
+    public function symlinkReplacesBrokenLink(): void
+    {
+        $this->skipIfFileLinksUnsupported();
+        $this->createFiles($this->dir, ['target.txt' => 'content']);
+        $this->createBrokenLink("{$this->dir}/link.txt");
+
+        static::assertTrue($this->sut->symlink("{$this->dir}/target.txt", "{$this->dir}/link.txt"));
+        static::assertSame('content', file_get_contents("{$this->dir}/link.txt"));
+    }
+
+    #[Test]
+    public function symlinkOrCopyPrefersLinks(): void
+    {
+        $this->skipIfFileLinksUnsupported();
+        $this->createFiles($this->dir, ['source.txt' => 'file']);
+
+        static::assertTrue($this->sut->symlinkOrCopy("{$this->dir}/source.txt", "{$this->dir}/t"));
+        static::assertTrue($this->sut->isLink("{$this->dir}/t"));
+    }
+
+    #[Test]
+    public function onlyAutoOperationCopiesWhenLinkingFails(): void
+    {
+        // A link can't replace a folder, but a copy can.
+        $this->createFiles($this->dir, ['source.txt' => 'file', 'target/a.txt' => 'a']);
+        $source = "{$this->dir}/source.txt";
+        $target = "{$this->dir}/target";
+
+        static::assertFalse(
+            $this->sut->symlinkOrCopyOperation($source, $target, Filesystem::OP_SYMLINK)
+        );
+        static::assertFileExists("{$target}/a.txt");
+        static::assertTrue(
+            $this->sut->symlinkOrCopyOperation($source, $target, Filesystem::OP_AUTO)
+        );
+        static::assertSame('file', file_get_contents($target));
     }
 
     #[Test]
@@ -398,6 +553,17 @@ class FilesystemTest extends TestCase
         static::assertFileExists("{$this->dir}/target/a.txt");
     }
 
+    #[Test]
+    public function unlinkOrRemoveRemovesBrokenLinks(): void
+    {
+        $this->skipIfFileLinksUnsupported();
+        $link = "{$this->dir}/link.txt";
+        $this->createBrokenLink($link);
+
+        static::assertTrue($this->sut->unlinkOrRemove($link));
+        static::assertFalse(is_link($link));
+    }
+
     /**
      * @return iterable<string, array{string}>
      */
@@ -423,6 +589,55 @@ class FilesystemTest extends TestCase
     {
         yield 'none' => [Filesystem::OP_NONE];
         yield 'unknown' => ['move'];
+    }
+
+    /**
+     * @param string $link
+     * @return void
+     */
+    private function createBrokenLink(string $link): void
+    {
+        $target = "{$this->dir}/removed.txt";
+        file_put_contents($target, 'x');
+        symlink($target, $link);
+        unlink($target);
+        clearstatcache();
+    }
+
+    /**
+     * @param int $umask
+     * @param callable(): bool $callback
+     * @return void
+     */
+    private function withUmask(int $umask, callable $callback): void
+    {
+        $current = umask($umask);
+        try {
+            static::assertTrue($callback());
+        } finally {
+            umask($current);
+        }
+    }
+
+    /**
+     * @param string $path
+     * @return int
+     */
+    private function permissions(string $path): int
+    {
+        clearstatcache();
+
+        return ((int) fileperms($path)) & 0777;
+    }
+
+    /**
+     * @return void
+     */
+    private function skipOnWindows(): void
+    {
+        if (Platform::isWindows()) {
+            static::markTestSkipped('Not applicable on Windows.');
+        }
     }
 
     /**

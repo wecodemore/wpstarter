@@ -18,7 +18,6 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\HelperSet;
 use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Output\TestOutput;
 use WeCodeMore\WpStarter\Io\Io;
 use WeCodeMore\WpStarter\Util\Paths;
 use WeCodeMore\WpStarter\Util\SystemProcess;
@@ -26,7 +25,7 @@ use WeCodeMore\WpStarter\Util\UrlDownloader;
 
 abstract class IntegrationTestCase extends \PHPUnit\Framework\TestCase
 {
-    /** @var array<int, TestOutput> */
+    /** @var array<int, TestConsoleOutput> */
     private array $outputs = [];
 
     /**
@@ -56,18 +55,18 @@ abstract class IntegrationTestCase extends \PHPUnit\Framework\TestCase
 
     /**
      * @param OutputInterface::VERBOSITY_* $verbosity
-     * @return TestOutput
+     * @return TestConsoleOutput
      */
     protected function factoryConsoleOutput(
         int $verbosity = OutputInterface::VERBOSITY_NORMAL
-    ): TestOutput {
+    ): TestConsoleOutput {
 
         if (isset($this->outputs[$verbosity])) {
             return $this->outputs[$verbosity];
         }
 
         $formatter = new OutputFormatter(false, Composer\Factory::createAdditionalStyles());
-        $this->outputs[$verbosity] = new TestOutput(false, $verbosity, $formatter);
+        $this->outputs[$verbosity] = new TestConsoleOutput($verbosity, false, $formatter);
 
         return $this->outputs[$verbosity];
     }

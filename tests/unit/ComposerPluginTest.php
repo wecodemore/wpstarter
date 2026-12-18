@@ -129,7 +129,7 @@ class ComposerPluginTest extends TestCase
         ]);
         $autoload = [
             'psr-4' => ["{$namespace}\\" => 'src/'],
-            'files' => ['functions.php'],
+            'files' => [42, 'functions.php'],
         ];
 
         $this->loadExtensions($dir, $autoload);
@@ -151,8 +151,40 @@ class ComposerPluginTest extends TestCase
 
         $this->loadExtensions($dir, ['psr-4' => ["{$namespace}\\Foo" => 'src']]);
 
+        // Same length as the registered namespace, so only the namespace check excludes it.
+        static::assertFalse(class_exists("{$namespace}\\Bar\\Qux"));
+        static::assertFalse(class_exists("{$namespace}\\Foo\\Qux", false));
         static::assertTrue(class_exists("{$namespace}\\Foo\\Qux"));
         static::assertFalse(class_exists("{$namespace}\\FooBar\\Baz"));
+    }
+
+    #[Test]
+    #[DataProvider('provideNamespaceFormats')]
+    public function extensionsPsr4NamespaceIsNormalized(string $format): void
+    {
+        $namespace = 'WpStarterTestExt' . bin2hex(random_bytes(4));
+        $dir = $this->createTempDir();
+        $this->createFiles($dir, [
+            'src/Foo.php' => "<?php namespace {$namespace}; class Foo {}",
+        ]);
+
+        $this->loadExtensions($dir, ['psr-4' => [sprintf($format, $namespace) => 'src/']]);
+
+        static::assertTrue(class_exists("{$namespace}\\Foo"));
+    }
+
+    #[Test]
+    public function extensionsPsr4EmptyNamespaceIsFallbackForAnyClass(): void
+    {
+        $namespace = 'WpStarterTestExt' . bin2hex(random_bytes(4));
+        $dir = $this->createTempDir();
+        $this->createFiles($dir, [
+            "src/{$namespace}/Foo.php" => "<?php namespace {$namespace}; class Foo {}",
+        ]);
+
+        $this->loadExtensions($dir, ['psr-4' => ['' => 'src/']]);
+
+        static::assertTrue(class_exists("{$namespace}\\Foo"));
     }
 
     #[Test]
@@ -172,7 +204,7 @@ class ComposerPluginTest extends TestCase
             static function () use (&$exception): void {
                 try {
                     // phpcs:ignore WordPress.PHP.DevelopmentFunctions
-                    trigger_error('Boom', E_USER_WARNING);
+                    trigger_error('Boom. ', E_USER_WARNING);
                 } catch (\Throwable $thrown) {
                     $exception = $thrown;
                 }
@@ -180,7 +212,10 @@ class ComposerPluginTest extends TestCase
         );
 
         static::assertInstanceOf(\Throwable::class, $exception);
-        static::assertMatchesRegularExpression('/boom/i', $exception->getMessage());
+        static::assertMatchesRegularExpression(
+            '~^Boom, in ' . preg_quote(__FILE__, '~') . ' line \d+\.$~',
+            $exception->getMessage()
+        );
         static::assertSame(E_USER_WARNING, $exception->getCode());
     }
 
@@ -234,6 +269,17 @@ class ComposerPluginTest extends TestCase
         yield 'missing paths' => [
             ['psr-4' => ['Acme\\' => 'missing/'], 'files' => ['missing.php']],
         ];
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideNamespaceFormats(): iterable
+    {
+        yield 'no trailing separator' => ['%s'];
+        yield 'trailing separator' => ['%s\\'];
+        yield 'leading separator' => ['\\%s\\'];
+        yield 'trailing slash' => ['%s/'];
     }
 
     /**

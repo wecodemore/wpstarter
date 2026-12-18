@@ -620,6 +620,66 @@ class StepsTest extends TestCase
         static::assertTrue($this->errorMatches('/invalid script/i'));
     }
 
+    /**
+     * @param list<string> $invalid
+     */
+    #[Test]
+    #[DataProvider('provideInvalidScripts')]
+    public function notCallableScriptsAreReportedWithExactMessage(array $invalid): void
+    {
+        /** @var list<string> $scripts */
+        $scripts = [...$invalid, $this->logScript('pre-one')];
+        $steps = $this->factorySteps([Config::SCRIPTS => ['pre-one' => $scripts]]);
+        $steps->addStep($this->factoryStep('one'));
+
+        $this->runSteps($steps);
+        $error = implode(' ', $this->io->errors());
+
+        $errorCounts = count($invalid);
+
+        if ($errorCounts === 0) {
+            static::assertSame('', $error);
+
+            return;
+        }
+
+        if ($errorCounts === 1) {
+            static::assertMatchesRegularExpression(
+                '~one.+?invalid.+?script.+?pre.+?one.+?step~i',
+                $error
+            );
+
+            return;
+        }
+
+        $regex = sprintf(
+            '~%s.+?invalid.+?script.+?pre.+?one.+?step~i',
+            $errorCounts
+        );
+
+        static::assertMatchesRegularExpression($regex, $error);
+    }
+
+    #[Test]
+    public function verboseRunReportsEachPhase(): void
+    {
+        $steps = $this->factorySteps(
+            [Config::SCRIPTS => ['pre-xxx' => [$this->logScript('pre-xxx')]]]
+        );
+        $steps->addStep($this->factoryPostProcessStep('xxx', allowed: true, success: true));
+        $this->runSteps($steps);
+
+        $error = implode(' ', $this->io->outputs());
+
+        static::assertMatchesRegularExpression('/init.+?xxx.+?step/i', $error);
+        static::assertMatchesRegularExpression('/start.+?pre.+?scripts.+?xxx.+?step/i', $error);
+        static::assertMatchesRegularExpression('/success/i', $error);
+        static::assertSame(1, substr_count(strtolower($error), 'success'));
+        static::assertMatchesRegularExpression('/post-processing/i', $error);
+        static::assertSame(1, substr_count(strtolower($error), 'post-processing'));
+        static::assertSame([], $this->io->errors());
+    }
+
     #[Test]
     #[DataProvider('provideScriptNames')]
     public function scriptsCanUseStepNameAliases(string $scriptName, bool $deprecated): void
@@ -784,6 +844,19 @@ class StepsTest extends TestCase
     {
         yield 'canonical' => ['pre-wpconfig', false];
         yield 'alias' => ['pre-build-wp-config', true];
+    }
+
+    /**
+     * @return iterable<string, array{list<string>}>
+     */
+    public static function provideInvalidScripts(): iterable
+    {
+        $invalid = 'Not\\Existing\\Thing::method';
+        $many = array_fill(0, random_int(1, 10), $invalid);
+
+        yield 'none' => [[]];
+        yield 'one' => [[$invalid]];
+        yield 'many' => [$many];
     }
 
     /**

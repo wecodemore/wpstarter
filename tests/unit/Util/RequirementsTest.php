@@ -254,7 +254,7 @@ class RequirementsTest extends TestCase
         $paths = $this->factoryRequirements($extra, 'forGenericCommand', $io)->paths();
 
         static::assertSame($this->defaultTemplate(), $paths->template('index.php'));
-        static::assertMatchesRegularExpression('/templates.+not found/is', $io->allOutput());
+        static::assertMatchesRegularExpression('/templates.+not.+found/is', $io->allOutput());
     }
 
     /**

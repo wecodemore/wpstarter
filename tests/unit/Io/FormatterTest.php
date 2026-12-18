@@ -38,6 +38,30 @@ class FormatterTest extends TestCase
     }
 
     #[Test]
+    public function ensureLinesLengthWrapsAtTheLimit(): void
+    {
+        $limit = 30;
+
+        $formatter = new Formatter();
+        // ensureLinesLength removes 4 chars from the limit to allow for left padding
+        $word1 = str_repeat('x', random_int(1, max(4, (int) ceil($limit / 2)) - 4));
+        // the -1 at the end is to account for the space between $word1 and $word2
+        $word2 = str_repeat('x', random_int(2, (int) floor($limit / 2)) - 1);
+
+        $word3 = str_repeat('x', ($limit + 1) - strlen("{$word1} {$word2}"));
+
+        static::assertSame(
+            ["{$word1} {$word2}"],
+            $formatter->ensureLinesLength($limit, "{$word1} {$word2}")
+        );
+
+        static::assertSame(
+            ["{$word1} {$word2}", $word3],
+            $formatter->ensureLinesLength($limit, "{$word1} {$word2} {$word3}")
+        );
+    }
+
+    #[Test]
     public function ensureLinesLengthDoesNotSplitWords(): void
     {
         $word = str_repeat('x', 40);
@@ -64,7 +88,7 @@ class FormatterTest extends TestCase
     {
         $lines = (new Formatter())->ensureDefaultLinesLength("First\n\nSecond", '', 'Third');
 
-        static::assertSame(['First', 'Second', '', 'Third'], $lines);
+        static::assertSame(['First', 'Second', 'Third'], $lines);
     }
 
     #[Test]

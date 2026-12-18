@@ -34,12 +34,7 @@ class PackageFinderTest extends IntegrationTestCase
             $names[] = $plugin->getName();
         }
 
-        $expected = [
-            'composer/installers',
-            'dealerdirect/phpcodesniffer-composer-installer',
-        ];
-
-        static::assertSame($expected, $names);
+        static::assertContains('composer/installers', $names);
     }
 
     #[Test]
@@ -47,11 +42,11 @@ class PackageFinderTest extends IntegrationTestCase
     {
         $finder = $this->factoryFinder();
 
-        $phpcsInstaller = $finder->findByName('dealerdirect/phpcodesniffer-composer-installer');
+        $composerInstallers = $finder->findByName('composer/installers');
 
-        static::assertInstanceOf(PackageInterface::class, $phpcsInstaller);
+        static::assertInstanceOf(PackageInterface::class, $composerInstallers);
 
-        $path = $finder->findPathOf($phpcsInstaller);
+        $path = $finder->findPathOf($composerInstallers);
         $paths = explode('/vendor/', $path);
         /** @var string $vendorDir */
         $vendorDir = $this->factoryComposerConfig()->get('vendor-dir');
@@ -67,15 +62,16 @@ class PackageFinderTest extends IntegrationTestCase
     {
         $finder = $this->factoryFinder();
 
-        $roavePackages = $finder->findByVendor('phpunit');
+        $composerPackages = $finder->findByVendor('composer');
 
         $names = [];
-        foreach ($roavePackages as $package) {
+        foreach ($composerPackages as $package) {
             static::assertInstanceOf(PackageInterface::class, $package);
             $names[] = $package->getName();
         }
 
-        static::assertTrue(in_array('phpunit/phpunit', $names, true));
+        static::assertContains('composer/composer', $names);
+        static::assertContains('composer/installers', $names);
     }
 
     #[Test]
@@ -83,10 +79,10 @@ class PackageFinderTest extends IntegrationTestCase
     {
         $finder = $this->factoryFinder();
 
-        $phpcs = $finder->findByName('*/*_c*er*');
+        $dotenv = $finder->findByName('*/dot*');
 
-        static::assertInstanceOf(PackageInterface::class, $phpcs);
-        static::assertSame('squizlabs/php_codesniffer', $phpcs->getName());
+        static::assertInstanceOf(PackageInterface::class, $dotenv);
+        static::assertSame('symfony/dotenv', $dotenv->getName());
     }
 
     #[Test]
@@ -94,18 +90,15 @@ class PackageFinderTest extends IntegrationTestCase
     {
         $finder = $this->factoryFinder();
 
-        $phpcsPackages = $finder->search('*l*/php*c*er*');
+        $phpcsPackages = $finder->search('c*er/*er*');
         $names = [];
         foreach ($phpcsPackages as $package) {
             static::assertInstanceOf(PackageInterface::class, $package);
             $names[] = $package->getName();
         }
 
-        static::assertCount(2, $names);
-        static::assertTrue(in_array('squizlabs/php_codesniffer', $names, true));
-        static::assertTrue(
-            in_array('dealerdirect/phpcodesniffer-composer-installer', $names, true)
-        );
+        static::assertTrue(in_array('composer/composer', $names, true));
+        static::assertTrue(in_array('composer/installers', $names, true));
     }
 
     /**

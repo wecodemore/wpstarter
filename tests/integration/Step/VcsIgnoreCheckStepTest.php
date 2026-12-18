@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Tests\Integration\Step;
 
+use PHPUnit\Framework\Attributes\BackupGlobals;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -25,6 +26,7 @@ use WeCodeMore\WpStarter\Tests\TestIo;
 use WeCodeMore\WpStarter\Util\Paths;
 use WeCodeMore\WpStarter\Util\SystemProcess;
 
+#[BackupGlobals(true)]
 #[CoversClass(VcsIgnoreCheckStep::class)]
 class VcsIgnoreCheckStepTest extends TestCase
 {
@@ -38,7 +40,21 @@ class VcsIgnoreCheckStepTest extends TestCase
         '.env' => 'FOO=bar',
     ];
 
+    /** Variables that make Git work on a repository that is not the one in the current folder. */
+    private const GIT_ENV_VARS = [
+        'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+        'GIT_COMMON_DIR',
+        'GIT_DIR',
+        'GIT_INDEX_FILE',
+        'GIT_OBJECT_DIRECTORY',
+        'GIT_PREFIX',
+        'GIT_WORK_TREE',
+    ];
+
     private string $git = '';
+
+    /** @var array<string, string> */
+    private array $gitEnvVars = [];
 
     /**
      * @return void
@@ -47,11 +63,35 @@ class VcsIgnoreCheckStepTest extends TestCase
     {
         parent::setUp();
 
+        // These are set, for example, when tests run in a Git hook. Without removing them, the Git
+        // commands executed here would change the repository they point to.
+        foreach (self::GIT_ENV_VARS as $name) {
+            $value = getenv($name);
+            if ($value !== false) {
+                $this->gitEnvVars[$name] = $value;
+                putenv($name);
+            }
+            unset($_ENV[$name], $_SERVER[$name]);
+        }
+
         $git = (new ExecutableFinder())->find('git');
         if ($git === null) {
             static::markTestSkipped('Git is not available.');
         }
         $this->git = $git;
+    }
+
+    /**
+     * @return void
+     */
+    protected function tearDown(): void
+    {
+        foreach ($this->gitEnvVars as $name => $value) {
+            putenv("{$name}={$value}");
+        }
+        $this->gitEnvVars = [];
+
+        parent::tearDown();
     }
 
     #[Test]

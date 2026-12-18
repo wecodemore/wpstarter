@@ -135,8 +135,16 @@ final readonly class Io
      */
     private function writeNormalized(string $line, string $type, bool $verbose, bool $error = false): void
     {
-        $isList = str_starts_with(ltrim($line), '- ');
         $verbosity = $verbose ? IOInterface::VERBOSE : IOInterface::NORMAL;
+
+        if ($line === '') {
+            $error
+                ? $this->io->writeError($line, verbosity: $verbosity)
+                : $this->io->write($line, verbosity: $verbosity);
+            return;
+        }
+
+        $isList = str_starts_with(ltrim($line), '- ');
         $tags = match ($type) {
             'error' => ['<fg=red>', '</>'],
             'comment' => ['<comment>', '</comment>'],
