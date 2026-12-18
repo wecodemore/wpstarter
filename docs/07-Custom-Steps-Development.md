@@ -16,9 +16,9 @@ nav_order: 7
 
 It may often be desirable to perform custom operations to automate the setup of websites.
 
-A "natural" solution would be to use shell scripts or simple PHP scripts for this scope, however when something beyond the most trivial tasks is required, such solutions become more complex to write,  maintain and reuse.
+A "natural" solution would be to use shell scripts or simple PHP scripts for this purpose. However, when something beyond the most trivial tasks is required, such solutions become more complex to write, maintain, and reuse.
 
-Moreover, if we write custom steps integrated in WP Starter (and so also in Composer) we are able to:
+Moreover, if we write custom steps integrated into WP Starter (and so also into Composer), we are able to:
 
 - access Composer configuration;
 - access WP Starter configuration;
@@ -78,7 +78,7 @@ Besides `Step`, WP Starter ships other interfaces (all in the `WeCodeMore\WpStar
 - `BlockingStep` - a "marker" interface (no additional methods): when a step implementing it fails, WP Starter does not run the subsequent steps.
 - `OptionalStep` - for steps that might ask the user for confirmation before running. Its `askConfirm(Config $config, Io $io): bool` method is called before running the step, and if it returns `false`, the step is skipped and the message returned by its `skipped(): string` method is printed. `askConfirm()` is not called when steps are explicitly selected via the `wpstarter` command (see the [*"Command-line Interface"* chapter](09-Command-Line-Interface.md)).
 - `ConditionalStep` - for steps that might not run because of some condition. When `allowed()` returns `false`, the message returned by its `conditionsNotMet(): string` method is used to tell the user why the step did not run.
-- `PostProcessStep` - for steps that need to do something after *all* the steps have run. Its `postProcess(Io $io): void` method is called after all the steps have run, even if the step itself did not run (e.g., because its `allowed()` method returned `false`), but not if a "blocking" step failed.
+- `PostProcessStep` - for steps that need to do something after *all* the steps have run. Its `postProcess(Io $io): void` method is called after all the steps have run, whatever the result of the step itself. It is not called if the step did not run (e.g., because its `allowed()` method returned `false`, or because a "pre" script halted it), nor if a "blocking" step failed.
 
 ### Config object
 
@@ -132,17 +132,17 @@ The `Locator` object (fully qualified name `WeCodeMore\WpStarter\Util\Locator`) 
 
 ## Making steps classes autoloadable
 
-When creating custom steps or even extending steps via scripts it is necessary that step classes and scripts callbacks are autoloadable, or it is not possible for WP Starter to run them.
+When creating custom steps, or even extending steps via scripts, step classes and script callbacks must be autoloadable; otherwise, WP Starter can't run them.
 
-The obvious way to do that it is to use entries via the [`autoload`](https://getcomposer.org/doc/01-basic-usage.md#autoloading) setting in `composer.json`. That obviously works, but considering that Composer is used to require WordPress, and that Composer's autoload is loaded at every WordPress request, "polluting" Composer autoload with things that are not meant to be run in production is probably not a good idea considering that the autoloader can have quite a substantial impact on web request time.
+The obvious way to do that is to add entries to the [`autoload`](https://getcomposer.org/doc/01-basic-usage.md#autoloading) setting in `composer.json`. That works, but considering that Composer is used to require WordPress, and that Composer's autoload is loaded on every WordPress request, "polluting" it with things not meant to run in production is probably not a good idea, as the autoloader can have quite a substantial impact on request time.
 
-WP Starter itself registers a custom autoloader just in time before running its steps, and only registers  in `composer.json` autoload the minimum required, that is its plugin class and little more.
+WP Starter itself registers a custom autoloader just in time before running its steps, and only registers the bare minimum in the `composer.json` autoload, that is, its plugin class and little more.
 
-WP Starter also offers to users the possibility to require a PHP file before running WP Starter steps. This file can then be used to manually require files, declare functions, or register autoloaders.
+WP Starter also lets users require a PHP file before running WP Starter steps. This file can then be used to manually require files, declare functions, or register autoloaders.
 
-WP Starter will also look for a file named, by default, `"wpstarter-autoload.php"` in project root, but the path can be configured using the **`autoload`** setting.
+WP Starter looks for a file named, by default, `"wpstarter-autoload.php"` in the project root, but the path can be configured using the **`autoload`** setting.
 
-For example in `wpstarter.json`:
+For example, in `wpstarter.json`:
 
 ```json
 {
@@ -153,7 +153,7 @@ For example in `wpstarter.json`:
 }
 ```
 
-and in `utils/functions.php` inside project root:
+and in `utils/functions.php` inside the project root:
 
 ```php
 <?php
@@ -173,21 +173,19 @@ An even more powerful yet simpler way to obtain autoload for custom steps is via
 
 ## WP Starter extensions
 
-Many configurations of WP Starter allow pointing local files, which includes files in packages pulled via Composer. Which means that creating Composer packages to extend WP Starter possibilities is an effective way to, for example, add  shared configuration, WP CLI scripts, custom scripts, and custom steps.
+Many WP Starter settings allow pointing to local files, including files in packages pulled via Composer. This means that creating Composer packages to extend WP Starter is an effective way to, for example, add shared configuration, custom scripts, and custom steps.
 
-In such packages, especially in custom scripts and steps, it is very likely necessary to make use of WP Starter objects, which means that WP Starter should probably be used as a dependency.
+In such packages, especially in custom scripts and steps, it is very likely necessary to use WP Starter objects, which means WP Starter should probably be a dependency.
 
-However, when installing (or updating) Composer packages that declares WP Starter as a dependency, right after Composer ends installation (or update), WP Starter will set in, trying to run its steps.
+However, when installing (or updating) Composer packages that declare WP Starter as a dependency, right after Composer finishes the installation (or update), WP Starter kicks in, trying to run its steps.
 
-A special **package type**, **`wpstarter-extension`** , can be used in such packages to avoid that issue: when WP Starter will recognize that root package has `wpstarter-extension` type, will do nothing on Composer installation or update.
+A special **package type**, **`wpstarter-extension`**, can be used in such packages to avoid that issue: when WP Starter recognizes that the root package has the `wpstarter-extension` type, it does nothing on Composer installation or update.
 
-Moreover, packages of type `wpstarter-extension` can use the setting `extra.wpstarter-autoload` to set up an autoload strategy that will only be used when WP Starter perform its tasks, without affecting regular application autoload.
+Moreover, packages of type `wpstarter-extension` can use the `extra.wpstarter-autoload` setting to set up an autoload strategy that is only used when WP Starter performs its tasks, without affecting the regular application autoload.
 
 ### WP Starter autoload
 
-The setting `wpstarter-autoload` inside the `extra` setting of packages of type `wpstarter-extension` is modeled on `autoload` setting of Composer, but it supports a subset of the Composer autoload types.
-
-In fact, it supports only:
+The `wpstarter-autoload` setting inside the `extra` setting of packages of type `wpstarter-extension` is modeled on the Composer `autoload` setting, but it supports only a subset of the Composer autoload types:
 
 - `psr-4`
 - `files`
@@ -214,19 +212,19 @@ For example, a package with a `composer.json` like this:
 }
 ```
 
-will make the `helpers.php` file in package root to be loaded right before WP Starter runs its steps, plus any PSR-4 compatible class inside its `src/` folder will be available for use.
+will make the `helpers.php` file in the package root load right before WP Starter runs its steps, and any PSR-4-compatible class inside its `src/` folder will be available for use.
 
 
 
 ## An example step
 
-A good way to explain how to build something is by examples. Here we provide an example on **how to write a custom step for creating a `.htaccess` file** in webroot.
+A good way to explain how to build something is by example. Here we show **how to write a custom step for creating an `.htaccess` file** in the webroot.
 
-The step will integrate with WP Starter configuration and will accept user input via CLI if necessary.
+The step will integrate with the WP Starter configuration and will accept user input via the CLI if necessary.
 
 ### The basics
 
-Let's start by creating the class file and implement the interface.
+Let's start by creating the class file and implementing the interface.
 
 ```php
 namespace WPStarter\Examples;
@@ -244,7 +242,7 @@ class HtaccessStep implements FileCreationStep {
     
     public function success(): string
     {
-        return '.htaccess creates successfully.';
+        return '.htaccess created successfully.';
     }
     
     public function error(): string
@@ -269,24 +267,25 @@ class HtaccessStep implements FileCreationStep {
 }
 ```
 
-First of all, let's notice how the interface implemented is not `Step`, but `FileCreationStep`: another interface provided by WP Starter that has to be implemented by steps that create files, and that's our case.
+First of all, notice that the implemented interface is not `Step`, but `FileCreationStep`: another interface provided by WP Starter that must be implemented by steps that create files, which is our case.
 
-That interface extends `Step` by only adding the `targetPath` method that has to return the full path where the created file will be saved.
+That interface extends `Step` by only adding the `targetPath` method, which has to return the full path where the created file will be saved.
 
-Thanks to that method WP Starter will check if the file exists before even attempting to create it and will try to overwrite it only if the `prevent-overwrite` WP Starter setting permit so. For example, if `prevent-overwrite` is set to `"ask"` WP Starter will ask the user a confirmation before overwriting the existing file, or if `prevent-overwrite` is explicitly set to not  overwrite `.htaccess` the entire step will be skipped at all.
+Thanks to that method, WP Starter checks if the file exists before even attempting to create it, and tries to overwrite it only if the `prevent-overwrite` WP Starter setting permits it. For example, if `prevent-overwrite` is set to `"ask"`, WP Starter will ask the user for confirmation before overwriting the existing file, and if `prevent-overwrite` is explicitly set not to overwrite `.htaccess`, the entire step will be skipped.
 
-Considering that WP Starter will check for us that any overwrite will happen with respect to user settings, we don't really have reasons to not run this step. Which means that `allowed()` method can just return `true`.
+Considering that WP Starter makes sure for us that any overwrite respects user settings, we have no real reason not to run this step. This means the `allowed()` method can just return `true`.
 
-Finally, it's time to build the step routine, that is the `run()` method.
+Finally, it's time to build the step routine, that is, the `run()` method.
 
-What we need to do, basically, is to write a file. We could surely use plain PHP functions to do it, however WP Starter ships with a class `Filesystem` that makes the job easier by addressing edge cases, nicely handling errors and so on.
+What we need to do, basically, is write a file. We could surely use plain PHP functions to do it, but WP Starter ships with a `Filesystem` class that makes the job easier by addressing edge cases, nicely handling errors, and so on.
 
-To obtain an instance of this object we can use the WP Starter `Locator` object that is always passed as first argument to step classes constructors.
+To obtain an instance of this object, we can use the WP Starter `Locator` object, which is always passed as the first argument to step class constructors.
 
 ```php
 namespace WPStarter\Examples;
 
 use WeCodeMore\WpStarter\Step\FileCreationStep;
+use WeCodeMore\WpStarter\Step\Step;
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Util\Paths;
 use WeCodeMore\WpStarter\Util\Locator;
@@ -304,7 +303,7 @@ class HtaccessStep implements FileCreationStep {
 }
 ```
 
-Now, we need to know the content of the file. For readability's sake we extract the file content output in a separate private method. Something like this:
+Now, we need the content of the file. For readability's sake, we move the file content into a separate private method. Something like this:
 
 ```php
     // ...
@@ -343,29 +342,30 @@ HTACCESS;
 
 And we are done... Or not?
 
-Looking at the content of the `.htaccess` it is possible to notice the following two lines:
+Looking at the content of the `.htaccess`, notice the following two lines:
 
 ```
 RewriteRule ^(wp-(content|admin|includes).*) wordpress/$1 [L]
 RewriteRule ^(.*\.php)$ wordpress/$1 [L]
 ```
 
-We are telling Apache that when a URL like `example.com/wp-admin/` is requested, it should be rewritten to `example.com/wordpress/wp-admin/` this way, even if we have WordPress installed into the `/wordpress` subfolder, we can access WP dashboard without having to add the subfolder name into the URL.
+We are telling Apache that when a URL like `example.com/wp-admin/` is requested, it should be rewritten to `example.com/wordpress/wp-admin/`. This way, even though WordPress is installed in the `/wordpress` subfolder, we can access the WP dashboard without adding the subfolder name to the URL.
 
-This is nice, however the `/wordpress` subfolder is hardcoded here, but that it is just the default folder, that could be configured in `composer.json` to something different.
+This is nice, but the `/wordpress` subfolder is hardcoded here, and it is just the default folder, which could be configured to something different in `composer.json`.
 
-Maybe in the project we are targeting now, we are just using the default, so the step code is fine as is, but if we aim to reuse this step it worth to adjust it to take into account user settings.
+Maybe the project we are targeting now just uses the default, so the step code is fine as is, but if we aim to reuse this step, it is worth adjusting it to take user settings into account.
 
-Basically we need to know the relative path from the path where the `.htaccess` will be placed to the WordPress path. And we need to take into account the case in which WordPress is placed in root (it is discouraged but can be done via configuration).
+Basically, we need the relative path from the folder where the `.htaccess` will be placed to the WordPress folder. And we need to take into account the case in which WordPress is placed in the root (this is discouraged but can be done via configuration).
 
-To calculate relative paths, there is a  `Filesystem` object provided by Composer (which is not the same as WP Starter `Filesystem` object) that has a method `findShortestPath` that calculates the relative path between two absolute paths provided as argument.
+To calculate relative paths, there is a `Filesystem` object provided by Composer (not the same as the WP Starter `Filesystem` object) with a `findShortestPath` method that calculates the relative path between two absolute paths passed as arguments.
 
-Such object can also  be obtained via the `Locator`:
+That object can also be obtained via the `Locator`:
 
 ```php
 namespace WPStarter\Examples;
 
 use WeCodeMore\WpStarter\Step\FileCreationStep;
+use WeCodeMore\WpStarter\Step\Step;
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Util\Paths;
 use WeCodeMore\WpStarter\Util\Locator;
@@ -385,7 +385,7 @@ class HtaccessStep implements FileCreationStep {
 }
 ```
 
-Now let's add a bit of logic in our run method to calculate the relative path:
+Now let's add a bit of logic to our `run()` method to calculate the relative path:
 
 ```php
     // ...
@@ -410,9 +410,9 @@ Now let's add a bit of logic in our run method to calculate the relative path:
     // ...
 ```
 
-So we are calculating the relative path, and passing it to `fileContent()` method. When the two paths are the same, relative path is just an empty string.
+So we are calculating the relative path and passing it to the `fileContent()` method. When the two paths are the same, the relative path is just an empty string.
 
-Finally, in the  `fileContent()` method we can use the relative path passed as argument to dynamically build the file content:
+Finally, in the `fileContent()` method, we can use the relative path passed as argument to dynamically build the file content:
 
 ```php
     // ...
@@ -423,7 +423,10 @@ Finally, in the  `fileContent()` method we can use the relative path passed as a
 <IfModule mod_rewrite.c>
 RewriteEngine On
 RewriteBase /
-RewriteRule ^index\.php$ - [L]      
+RewriteRule ^index\.php$ - [L]
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
 HTACCESS;
         
         $end = <<<'HTACCESS'
@@ -432,24 +435,23 @@ RewriteRule . index.php [L]
 HTACCESS;
         
         if (!$relative) {
-            return $start . $end;
+            return "{$start}\n{$end}";
         }
         
         $middle = <<<'HTACCESS'
 RewriteRule ^(wp-(content|admin|includes).*) %1$s/$1 [L]
 RewriteRule ^(.*\.php)$ %1$s/$1 [L]
-</IfModule>        
 HTACCESS;
         
-        return $start . sprintf($content, $relative) . $end;
+        return $start . "\n" . sprintf($middle, $relative) . "\n" . $end;
     }
 
 	// ...
 ```
 
-This time we are really done. We have built a flexible step that can be reused in many projects and will adapt the output according to settings.
+This time we are really done. We have built a flexible step that can be reused in many projects and adapts its output according to the settings.
 
-What's left to do is to add the step to `custom-steps` configuration in `extra.wpstarter` or `wpstarter.json`:
+What's left is to add the step to the `custom-steps` configuration in `extra.wpstarter` or `wpstarter.json`:
 
 ```json
 {
@@ -459,9 +461,9 @@ What's left to do is to add the step to `custom-steps` configuration in `extra.w
 }
 ```
 
-and also to make the class autoloadable, via the [`autoload`](https://getcomposer.org/doc/01-basic-usage.md#autoloading) setting in `composer.json` or via the `autoload` WP Starter file (See *"WP Starter Steps"* chapter for more info about the latter). 
+and to make the class autoloadable, via the [`autoload`](https://getcomposer.org/doc/01-basic-usage.md#autoloading) setting in `composer.json` or via the `autoload` WP Starter file (see [*"Making steps classes autoloadable"*](#making-steps-classes-autoloadable) above for more info about the latter).
 
-Note how the slug in the `"custom-steps"` configuration matches the string returned by step object `name()` method.
+Note how the slug in the `"custom-steps"` configuration matches the string returned by the step object `name()` method.
 
 For the record, this is the whole class code we have written:
 
@@ -469,8 +471,10 @@ For the record, this is the whole class code we have written:
 namespace WPStarter\Examples;
 
 use WeCodeMore\WpStarter\Step\FileCreationStep;
+use WeCodeMore\WpStarter\Step\Step;
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Util\Paths;
+use WeCodeMore\WpStarter\Util\Locator;
 
 class HtaccessStep implements FileCreationStep {
 
@@ -490,7 +494,7 @@ class HtaccessStep implements FileCreationStep {
     
     public function success(): string
     {
-        return '.htaccess creates successfully.';
+        return '.htaccess created successfully.';
     }
     
     public function error(): string
@@ -531,7 +535,10 @@ class HtaccessStep implements FileCreationStep {
 <IfModule mod_rewrite.c>
 RewriteEngine On
 RewriteBase /
-RewriteRule ^index\.php$ - [L]      
+RewriteRule ^index\.php$ - [L]
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
 HTACCESS;
         
         $end = <<<'HTACCESS'
@@ -540,25 +547,24 @@ RewriteRule . index.php [L]
 HTACCESS;
         
         if (!$relative) {
-            return $start . $end;
+            return "{$start}\n{$end}";
         }
         
         $middle = <<<'HTACCESS'
 RewriteRule ^(wp-(content|admin|includes).*) %1$s/$1 [L]
 RewriteRule ^(.*\.php)$ %1$s/$1 [L]
-</IfModule>        
 HTACCESS;
         
-        return $start . sprintf($content, $relative) . $end;
+        return $start . "\n" . sprintf($middle, $relative) . "\n" . $end;
     }
 }
 ```
 
-With a pretty simple class we have implemented a flexible behavior that integrates with configuration and with WP Starter workflow (for example avoiding to overwrite, or asking for it, based on project settings).
+With a pretty simple class, we have implemented a flexible behavior that integrates with the configuration and with the WP Starter workflow (for example, avoiding overwriting, or asking before doing it, based on project settings).
 
-For the ones who want to explore further, WP Starter also ships a `FileContentBuilder` object (obtained from the `Locater` via its `fileContentBuilder()` method) that can render the content of a file from a "template" file that contains placeholders and a set variables to fill them.
+For those who want to explore further, WP Starter also ships a `FileContentBuilder` object (obtained from the `Locator` via its `fileContentBuilder()` method) that can render the content of a file from a "template" file containing placeholders and a set of variables to fill them.
 
-By using that object in combination with custom template folders that WP Starters supports via its `templates-dir` setting (or by `Paths::useCustomTemplatesDir()` method), it would be possible to make the step even more flexible while also making the step class code more readable, more "elegant", and quite reduced in size not having to deal with `.htaccess` file content inside the class code.
+By using that object in combination with the custom templates folder that WP Starter supports via its `templates-dir` setting (or the `Paths::useCustomTemplatesDir()` method), it would be possible to make the step even more flexible, while also making the step class more readable, more "elegant", and quite a bit smaller, since it would not have to deal with the `.htaccess` content inside the class code.
 
 
 

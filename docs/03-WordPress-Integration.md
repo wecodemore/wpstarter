@@ -14,17 +14,17 @@ nav_order: 3
 
 ## Include WordPress in the project
 
-Considering that WordPress has no official support for Composer, there's also no official way to integrate WordPress with Composer.
+Since WordPress has no official support for Composer, there's also no official way to integrate the two.
 
-One way to do it is **treating WordPress as a dependency**, like any other dependency.
+One way to do it is **treating WordPress as a dependency**, like any other.
 
-To date, WordPress does not officially provide a Composer compatible repository of WordPress core (basically having a `composer.json`).
+To date, WordPress does not officially provide a Composer-compatible repository of WordPress core (basically, one with a `composer.json`).
 
-The most used non-official package with Composer support is maintained by [Roots](https://roots.io/), that has almost multiple millions of downloads from [packagist.org](https://packagist.org/packages/roots/wordpress).
+The most used unofficial package with Composer support is maintained by [Roots](https://roots.io/), and it has millions of downloads from [packagist.org](https://packagist.org/packages/roots/wordpress).
 
-That said, **WP Starter does not declare any of those packages** as a dependency, allowing for the use of custom packages or even bypassing the  installation of WordPress entirely.
+That said, **WP Starter does not declare any of those packages** as a dependency, allowing the use of custom packages or even bypassing the installation of WordPress entirely.
 
-For example, an alternative way could be to use Composer [repositories](https://getcomposer.org/doc/05-repositories.md) settings to build a custom package using the official zip distribution:
+For example, an alternative is to use the Composer [repositories](https://getcomposer.org/doc/05-repositories.md) settings to build a custom package using the official zip distribution:
 
 ```json
 {
@@ -34,9 +34,9 @@ For example, an alternative way could be to use Composer [repositories](https://
       "type": "package",
       "package": {
         "name": "wordpress/wordpress",
-        "version": "6.1.1",
+        "version": "7.2",
         "dist": {
-          "url": "https://wordpress.org/wordpress-6.1.1-no-content.zip",
+          "url": "https://wordpress.org/wordpress-7.2-no-content.zip",
           "type": "zip"
         }
       }
@@ -44,21 +44,21 @@ For example, an alternative way could be to use Composer [repositories](https://
   ],
   "require": {
     "wecodemore/wpstarter": "^4",
-    "wordpress/wordpress": "6.1.1"
+    "wordpress/wordpress": "7.2"
   }
 }
 ```
 
-Yet more ways to install WordPress could include using a [custom package](https://getcomposer.org/doc/articles/handling-private-packages-with-satis.md), or make use of the [wp-downloader](https://github.com/wecodemore/wp-downloader) Composer plugin.
+Other ways to install WordPress include using a [custom package](https://getcomposer.org/doc/articles/handling-private-packages-with-satis.md) or the [wp-downloader](https://github.com/wecodemore/wp-downloader) Composer plugin.
 
-Please note: if WordPress is **not** installed as Composer package (and that's the case when using [wp-downloader](https://github.com/wecodemore/wp-downloader)) then it is necessary to set WP Starter setting `{ "require-wp": false }` to prevent WP Starter complaining about not WordPress found.
+Please note: if WordPress is **not** installed as a Composer package (which is the case when using [wp-downloader](https://github.com/wecodemore/wp-downloader)), it is necessary to set the WP Starter setting `{ "require-wp": false }` to prevent WP Starter from complaining about not finding WordPress.
 
 
 ### Dealing with default content
 
-When WordPress is installed using a core package like the [one](https://packagist.org/packages/johnpbloch/wordpress) from [John P. Bloch](https://johnpbloch.com/), the package comes with default themes and plugins ( "Hello Dolly").
+When WordPress is installed using a core package built from the full WordPress distribution (and not from the "*no-content*" one), the package comes with default themes and plugins ("Hello Dolly").
 
-In WP Starter installations the "wp-content" folder is a separate folder, and so themes and plugins hat comes with a WordPress package are not recognized.
+In WP Starter installations, the "wp-content" folder is separate, so the themes and plugins that come with a WordPress package are not recognized.
 
 WP Starter provides an option to register default themes shipped with core packages, so that they can be recognized:
 
@@ -72,9 +72,9 @@ WP Starter provides an option to register default themes shipped with core packa
 }
 ```
 
-There's also the `move-content` option that when set to `true` tells WP Starter to moves the entire `wp-content` folder shipped with a WordPress package into the project's content folder.
+There's also the `move-content` option that, when set to `true`, tells WP Starter to move the entire `wp-content` folder shipped with a WordPress package into the project's content folder.
 
-If there's no interest in default plugin/themes, the suggested approach is to use the [Root's package](https://roots.io/), [wp-downloader](https://github.com/wecodemore/wp-downloader), or a custom package that points to a "*no-content*" WordPress distribution.
+If there's no interest in default plugins/themes, the suggested approach is to use the [Roots package](https://roots.io/), [wp-downloader](https://github.com/wecodemore/wp-downloader), or a custom package that points to a "*no-content*" WordPress distribution.
 
 
 
@@ -470,29 +470,35 @@ An instance of `WpConfigSectionEditor` can be obtained via the `Locator` class, 
 
 When using WP Starter, the suggested way to install WordPress is to use a separate folder for core files.
 
-The  [*"A Sample `composer.json`"* chapter](06-A-Commented-Sample-Composer-Json.md) shows an example on how to obtain it. 
+The [*"A Commented Sample `composer.json`"* chapter](06-A-Commented-Sample-Composer-Json.md) shows an example of how to do it.
 
 When that is done, the `admin_url` becomes something like `example.com/wp/wp-admin/` (assuming WordPress is installed in the "/wp" folder).
 
-It might be desirable to "rewrite" this URL to the usual `/wp-admin/` removing the subfolder. This is something that can be obtained via web-server configuration.
+It might be desirable to "rewrite" this URL to the usual `/wp-admin/`, removing the subfolder. This can be done via web server configuration.
 
 An example `.htaccess` file that contains rewrite rules for WordPress projects (compatible with multisite) can be found here: https://github.com/inpsyde/wpstarter-boilerplate/blob/master/templates/.htaccess.example.
 
-Please note that using such configuration usually requires to set `WP_SITEURL` environment explicitly.
+Please note that such a configuration usually requires setting the `WP_SITEURL` environment variable explicitly.
 
 
 
 ## Site Health / Info
 
-In recent versions, WordPress has introduced a ["Site Health Screen"](https://wordpress.org/documentation/article/site-health-screen/) that offers a diagnosis of your site’s health. 
+WordPress has a ["Site Health Admin Screen"](https://wordpress.org/documentation/article/site-health-screen/) that offers a diagnosis of your site’s health, with two tabs: "Status" and "Info".
 
-That is an admin screen with two tabs: "Status" and "Info".
+WP Starter extends the "Info" tab, providing a way to look into the WP Starter configuration from the WP dashboard.
 
-The "status" tab display critical information about WordPress configuration. The "info" tab contains details about the configuration of the site.
+The "WP Starter" section of the "Info" tab shows:
 
-WP Starter extends the "Info" tab providing a way to look into WP Starter configuration from the WP dashboard.
+- the path of the Composer autoload file
+- the project root path (`WPSTARTER_PATH`) and the env folder path (`WPSTARTER_ENV_PATH`)
+- the path of the environment cache file, whether the environment cache is enabled, and whether the current request used it
+- the WP Starter environment and the WordPress environment type
+- the path of the environment-specific PHP file and of the early hooks file, if any
+- whether the "SSL fix" (`WP_FORCE_SSL_FORWARDED_PROTO`) is enabled
+- whether the default themes folder is registered
 
-![site health info tab](img\site-info.png)
+![site health info tab](img/site-info.png)
 
 
 

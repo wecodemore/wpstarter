@@ -1,11 +1,11 @@
 ---
-title: WordPress whole-site Composer packages has never been so easy
+title: WordPress whole-site Composer packages have never been so easy
 nav_exclude: true
 ---
 
 # WP Starter
 
-> WordPress whole-site Composer packages has never been so easy.
+> WordPress whole-site Composer packages have never been so easy.
 
 WP Starter is the easiest and fastest way to bootstrap WordPress sites entirely based on [Composer](https://getcomposer.org/).
 
@@ -30,7 +30,7 @@ WP Starter is the easiest and fastest way to bootstrap WordPress sites entirely 
 
 # License
 
-MIT. See [LICENSE](https://github.com/wecodemore/wpstarter/blob/dev/LICENSE) file.
+MIT. See the [LICENSE](https://github.com/wecodemore/wpstarter/blob/dev/LICENSE) file.
 
 
 # Dependencies
@@ -44,10 +44,10 @@ Contributions are very welcome.
 
 Suggested flow:
 
- - Open an issue to discuss the fix / improvement. Might not be needed for trivial things.
- - Fork the repo and create a feature/bug-fix branch from `dev` branch. For trivial changes you might want to work directly on forked `dev` branch.
- - Send a PR to `dev` branch
+ - Open an issue to discuss the fix or improvement (this might not be needed for trivial changes).
+ - Fork the repo and create a feature/bug-fix branch from the `dev` branch. For trivial changes, you might work directly on the forked `dev` branch.
+ - Send a PR to the `dev` branch.
 
 # Security Issues
 
-If you have identified a security issue, please email **giuseppe.mazzapica [at] gmail.com** and do not file an issue as they are public.
+If you have identified a security issue, please email **giuseppe.mazzapica [at] gmail.com** instead of opening an issue, because issues are public.
