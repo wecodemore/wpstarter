@@ -87,11 +87,23 @@
             "docker compose -f tests/e2e/docker/docker-compose.yml run --rm --build phpunit --order-by=random --colors=always"
         ],
         "test:e2e:down": "docker compose -f tests/e2e/docker/docker-compose.yml down --volumes",
+        "test:mutation": [
+            "Composer\\Config::disableProcessTimeout",
+            "docker compose -f tests/mutation/docker/docker-compose.yml run --rm --build infection"
+        ],
+        "test:mutation:down": "docker compose -f tests/mutation/docker/docker-compose.yml down --volumes",
         "qa": [
             "@sa",
             "@test:unit",
             "@test:integration",
             "@cs"
+        ],
+        "full-qa": [
+            "@qa",
+            "@test:e2e",
+            "@test:e2e:down",
+            "@test:mutation",
+            "@test:mutation:down"
         ]
     },
     "extra": {

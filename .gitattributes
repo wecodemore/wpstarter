@@ -10,3 +10,4 @@
 /tests/e2e/**/*.env text eol=lf
 /tests/e2e/**/.env* text eol=lf
 /tests/e2e/**/*.env.* text eol=lf
+/tests/mutation/docker/*.sh text eol=lf

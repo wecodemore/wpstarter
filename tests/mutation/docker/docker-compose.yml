@@ -1,0 +1,17 @@
+name: wpstarter-mutation
+
+services:
+
+    infection:
+        build:
+            context: .
+            args:
+                PHP_VERSION: ${PHP_VERSION:-8.4}
+        network_mode: bridge
+        volumes:
+            - ../../../:/wpstarter:ro
+            - ../../../build:/app/build
+            - composer-cache:/composer-cache
+
+volumes:
+    composer-cache:

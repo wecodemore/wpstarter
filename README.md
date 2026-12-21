@@ -36,6 +36,7 @@ Suggested flow:
  - Open an issue to discuss the fix / improvement. Might not be needed for trivial things.
  - Fork the repo and create a feature/bug-fix branch from `dev` branch.
  - Include tests, and validate your work with `composer qa` and `composer test:e2e` (see [e2e README](tests/e2e/README.md))
+ - Optionally, check how effective your tests are with `composer test:mutation` (see [mutation tests README](tests/mutation/README.md))
  - Send a PR to `dev` branch
 
 

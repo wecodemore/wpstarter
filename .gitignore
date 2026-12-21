@@ -1,6 +1,7 @@
 /vendor/
 /composer.lock
-/build/
+/build/*
+!build/.gitkeep
 /phpunit.xml
 /tests/fixtures/paths-root/wp-config.php
 .phpunit.result.cache
