@@ -24,27 +24,11 @@ use WeCodeMore\WpStarter\Step\OptionalStep;
  * the user for confirmation. This class allows to do that very easily for all steps without warring
  * about details.
  */
-class OverwriteHelper
+readonly class OverwriteHelper
 {
-    /**
-     * @var bool|string|array
-     */
-    private $preventFor;
-
-    /**
-     * @var Io
-     */
-    private $io;
-
-    /**
-     * @var string
-     */
-    private $root;
-
-    /**
-     * @var \Composer\Util\Filesystem
-     */
-    private $filesystem;
+    /** @var bool|"ask"|array<string>  */
+    private bool|string|array $preventFor;
+    private string $root;
 
     /**
      * @param Config $config
@@ -54,22 +38,22 @@ class OverwriteHelper
      */
     public function __construct(
         Config $config,
-        Io $io,
+        private Io $io,
         string $root,
-        \Composer\Util\Filesystem $filesystem
+        private \Composer\Util\Filesystem $filesystem
     ) {
 
-        $this->preventFor = $config[Config::PREVENT_OVERWRITE]->unwrapOrFallback(false);
+        $this->root = $filesystem->normalizePath($root);
 
-        if (is_array($this->preventFor)) {
+        /** @var bool|"ask"|array<string> $preventFor */
+        $preventFor = $config->get(Config::PREVENT_OVERWRITE)->unwrapOrFallback(false);
+        if (is_array($preventFor)) {
             $trim = static function (string $path) use ($filesystem): string {
                 return trim($filesystem->normalizePath($path), '/');
             };
-            $this->preventFor = array_map($trim, $this->preventFor);
+            $preventFor = array_map($trim, $preventFor);
         }
-        $this->io = $io;
-        $this->root = $filesystem->normalizePath($root);
-        $this->filesystem = $filesystem;
+        $this->preventFor = $preventFor;
     }
 
     /**
@@ -96,32 +80,30 @@ class OverwriteHelper
             return $this->io->askConfirm($lines, true);
         }
 
-        if (is_array($this->preventFor)) {
-            $path = $this->filesystem->normalizePath($file);
-            preg_match('#^' . preg_quote($this->root, '#') . '/(.+)#', $path, $matches);
-            if (empty($matches[1])) {
-                return false;
-            }
-
-            $relative = trim($matches[1], '/');
-
-            return $this->patternCheck($relative, $this->preventFor);
+        if (is_bool($this->preventFor)) {
+            return !$this->preventFor;
         }
 
-        return !$this->preventFor;
+        $path = $this->filesystem->normalizePath($file);
+        preg_match('#^' . preg_quote($this->root, '#') . '/(.+)#', $path, $matches);
+        if (($matches[1] ?? '') === '') {
+            return false;
+        }
+
+        return $this->patternCheck(trim($matches[1], '/'), $this->preventFor);
     }
 
     /**
      * Check if a file is set to not be overwritten using shell patterns.
      *
      * @param string $path
-     * @param array $patterns
+     * @param array<mixed> $patterns
      * @return bool
      */
     private function patternCheck(string $path, array $patterns): bool
     {
         $overwrite = true;
-        while ($overwrite === true && !empty($patterns)) {
+        while (($overwrite === true) && ($patterns !== [])) {
             $pattern = array_shift($patterns);
             $overwrite = is_string($pattern) && !fnmatch($pattern, $path, FNM_NOESCAPE);
         }

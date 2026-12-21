@@ -13,15 +13,7 @@
 /*
 WP CLI uses regexp to parse the expected wp-config.php, then it eval the code in it, skipping
 one line that requires WP settings file.
-We are going to cheat WP CLI while singing "ob-la-di, ob-la-da life goes on, brah".
-
-Desmond takes a trolley to the jeweler's store
-Buys a 20-carat golden ring (ring)
-Takes it back to Molly waiting at the door
-And as he gives it to her, she begins to sing (sing)
-Ob-la-di, ob-la-da (la, la, la, la, la, la)
-Life goes on, brah (la, la, la, la, la, la)
-La, la, how the life goes on.
+We are going to cheat WP CLI like this:
 
 require 'wp-settings.php';
 */

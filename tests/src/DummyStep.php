@@ -18,10 +18,9 @@ use WeCodeMore\WpStarter\Util\Paths;
 class DummyStep implements Step
 {
     // phpcs:disable
-    public $name = 'dummy';
-    public $allowed = true;
-    public $success = true;
-
+    public string $name = 'dummy';
+    public bool $allowed = true;
+    public bool $success = true;
     // phpcs:enable
 
     public function name(): string

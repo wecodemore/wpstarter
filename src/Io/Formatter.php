@@ -11,7 +11,7 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Io;
 
-class Formatter
+final readonly class Formatter
 {
     public const DEFAULT_LINE_LENGTH = 58;
 
@@ -22,20 +22,11 @@ class Formatter
      */
     public function ensureLinesLength(int $lineLength, string ...$lines): array
     {
-        if (!$lines) {
-            return [];
-        }
-
         $lines = $this->splitLinesByLineEnding(...$lines);
         $normalized = [];
 
         foreach ($lines as $line) {
-            if (!$this->trimLine($line)) {
-                $normalized[] = $line;
-                continue;
-            }
-
-            $normalizedByLength = $this->normalizeLength(trim($line), $lineLength);
+            $normalizedByLength = $this->normalizeLength($line, $lineLength);
             foreach ($normalizedByLength as $normalizedLine) {
                 $normalized[] = $normalizedLine;
             }
@@ -105,15 +96,17 @@ class Formatter
 
         $list = [];
         foreach ($items as $item) {
-            if (!$item) {
+            if ($item === '') {
                 continue;
             }
 
-            $length = self::DEFAULT_LINE_LENGTH - (strlen($this->trimLine($prefix)) + 1);
+            $length = self::DEFAULT_LINE_LENGTH - ($prefixLen + 1);
             $innerLines = $this->ensureLinesLength($length, $item);
-            $list[] = $prefix . (string)array_shift($innerLines);
+            $list[] = $prefix . array_shift($innerLines);
             foreach ($innerLines as $innerLine) {
-                $innerLine and $list[] = $filler . $innerLine;
+                if ($innerLine !== '') {
+                    $list[] = $filler . $innerLine;
+                }
             }
         }
 
@@ -127,30 +120,32 @@ class Formatter
      */
     private function normalizeLength(string $text, int $length = self::DEFAULT_LINE_LENGTH): array
     {
-        /** @var array<string> $words */
-        $words = (array)(preg_split('~\s+~', $text) ?: []);
+        $words = preg_split('~\s+~', $text) ?: [];
         $buffer = '';
         $normalized = [];
         foreach ($words as $word) {
-            if (!$word) {
+            if ($word === '') {
                 continue;
             }
-            if (!$this->trimLine($word)) {
+            if ($this->trimLine($word) === '') {
                 $buffer .= $word;
                 continue;
             }
             if (strlen(strip_tags($buffer . $word)) > ($length - 4)) {
                 $trimmedBuffer = trim($buffer);
-                $trimmedBuffer and $normalized[] = $trimmedBuffer;
+                if ($trimmedBuffer !== '') {
+                    $normalized[] = $trimmedBuffer;
+                }
                 $buffer = $word;
                 continue;
             }
-
             $buffer .= " {$word}";
         }
 
         $leftOver = trim($buffer);
-        $leftOver and $normalized[] = $leftOver;
+        if ($leftOver !== '') {
+            $normalized[] = $leftOver;
+        }
 
         return $normalized;
     }
@@ -169,7 +164,7 @@ class Formatter
         string ...$lines
     ): array {
 
-        if (!$lines) {
+        if ($lines === []) {
             return [];
         }
 
@@ -180,12 +175,15 @@ class Formatter
 
         // Will later ensure empty lines on top and on bottom, so remove if they're already there.
         $count = count($lines);
-        $firstLineIsEmpty = !$this->trimLine($lines[0]);
-        $lastLineIsEmpty = $count > 1 && !$this->trimLine($lines[$count - 1]);
-        $firstLineIsEmpty and array_shift($lines);
-        $lastLineIsEmpty and array_pop($lines);
-
-        if (!$lines) {
+        $firstLineIsEmpty = $this->trimLine($lines[0] ?? '') === '';
+        $lastLineIsEmpty = ($count > 1) && ($this->trimLine($lines[$count - 1]) === '');
+        if ($firstLineIsEmpty) {
+            array_shift($lines);
+        }
+        if ($lastLineIsEmpty) {
+            array_pop($lines);
+        }
+        if ($lines === []) {
             return [];
         }
 
@@ -203,7 +201,9 @@ class Formatter
 
         $block = [''];
         foreach ($lines as $i => $line) {
-            $filled = $line ? $spaces[$i][0] . $line . $spaces[$i][1] : $whiteLine;
+            $filled = ($line !== '')
+                ? $spaces[$i][0] . $line . $spaces[$i][1]
+                : $whiteLine;
             $block[] = "{$before}  {$filled}  {$after}";
         }
         $block[] = '';
@@ -213,21 +213,19 @@ class Formatter
 
     /**
      * @param string ...$lines
-     * @return array<string>
+     * @return list<non-empty-string>
      */
     private function splitLinesByLineEnding(string ...$lines): array
     {
         $split = [];
         foreach ($lines as $line) {
-            if (!$this->trimLine($line)) {
-                $split[] = '';
-            }
-
-            /** @var array<string> $innerLines */
-            $innerLines = (array)(preg_split('~\n+~', trim($line)) ?: []);
+            /** @var list<string> $innerLines */
+            $innerLines = preg_split('~\n+~', trim($line)) ?: [];
             foreach ($innerLines as $innerLine) {
                 $trimmedInner = trim($innerLine);
-                $trimmedInner and $split[] = $trimmedInner;
+                if ($trimmedInner !== '') {
+                    $split[] = $trimmedInner;
+                }
             }
         }
 
@@ -251,7 +249,7 @@ class Formatter
      */
     private function calculateMaxLineLength(string $before, string $after, string ...$lines): int
     {
-        $linesLength = array_map('strlen', array_map([$this, 'trimLine'], $lines));
+        $linesLength = array_map(strlen(...), array_map($this->trimLine(...), $lines));
         $linesLength[] = self::DEFAULT_LINE_LENGTH;
 
         $maxLength = max($linesLength) - strlen(strip_tags($before . $after));
@@ -267,28 +265,22 @@ class Formatter
     private function calculateSpacesToCenterLines(int $maxLength, string ...$lines): array
     {
         $halfSpace = $maxLength / 2;
-        $leftSpaceForEmpty = str_repeat(' ', (int)floor($halfSpace));
-        $rightSpaceForEmpty = str_repeat(' ', (int)ceil($halfSpace));
+        $leftSpaceForEmpty = str_repeat(' ', (int) floor($halfSpace));
+        $rightSpaceForEmpty = str_repeat(' ', (int) ceil($halfSpace));
 
         $spacesMap = [];
         foreach ($lines as $i => $line) {
             $trimmed = $this->trimLine($line);
-            if (!$trimmed) {
+            if ($trimmed === '') {
                 $spacesMap[$i] = [$leftSpaceForEmpty, $rightSpaceForEmpty];
                 continue;
             }
 
-            $missingSpaceLength = $maxLength - strlen($trimmed);
-            if ($missingSpaceLength < 2) {
-                $spacesMap[$i] = [' ', ' '];
-                continue;
-            }
-
-            $missingSpaceLengthHalf = $missingSpaceLength / 2;
+            $missingSpaceLengthHalf = max($maxLength - strlen($trimmed), 0) / 2;
 
             $spacesMap[$i] = [
-                str_repeat(' ', (int)floor($missingSpaceLengthHalf)),
-                str_repeat(' ', (int)ceil($missingSpaceLengthHalf)),
+                str_repeat(' ', (int) floor($missingSpaceLengthHalf)),
+                str_repeat(' ', (int) ceil($missingSpaceLengthHalf)),
             ];
         }
 
@@ -307,7 +299,7 @@ class Formatter
         $spacesMap = [];
         foreach ($lines as $i => $line) {
             $trimmed = $this->trimLine($line);
-            if (!$trimmed) {
+            if ($trimmed === '') {
                 $spacesMap[$i] = ['', $baseSpace];
                 continue;
             }

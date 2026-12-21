@@ -11,180 +11,297 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Tests\Unit\Util;
 
-use Composer\IO\NullIO;
+use Composer\Composer;
+use Composer\IO\IOInterface;
 use Composer\Package\Package;
+use Composer\Util\Filesystem as ComposerFilesystem;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use WeCodeMore\WpStarter\ComposerPlugin;
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Tests\TestCase;
+use WeCodeMore\WpStarter\Tests\TestIo;
 use WeCodeMore\WpStarter\Util\Requirements;
 
+#[CoversClass(Requirements::class)]
 class RequirementsTest extends TestCase
 {
-    public function testGenericCommandInstanceCreation()
+    private const NESTED_WP_EXTRA = [
+        'wordpress-install-dir' => 'public/wp',
+        'wordpress-content-dir' => 'public/wp-content',
+    ];
+
+    private string $root = '';
+    private string $cwd = '';
+
+    /**
+     * @return void
+     */
+    protected function setUp(): void
     {
-        $composer = \Mockery::mock(\Composer\Composer::class);
-        $composerConfig = \Mockery::mock(\Composer\Config::class);
-        $composerConfig->allows('get')->andReturn('');
-        $composer->allows('getPackage->getExtra')->andReturn([]);
-        $composer->allows('getConfig')->andReturn($composerConfig);
-
-        $io = new NullIO();
-        $filesystem = new \Composer\Util\Filesystem();
-        $instance = Requirements::forGenericCommand($composer, $io, $filesystem);
-        $config = $instance->config();
-
-        static::assertTrue($config[Config::IS_WPSTARTER_COMMAND]->unwrap());
-        static::assertFalse($config[Config::IS_WPSTARTER_SELECTED_COMMAND]->unwrap());
-        static::assertFalse($config[Config::IS_COMPOSER_UPDATE]->unwrap());
-        static::assertFalse($config[Config::IS_COMPOSER_INSTALL]->unwrap());
-    }
-
-    public function testSelectedStepsCommandInstanceCreation()
-    {
-        $composer = \Mockery::mock(\Composer\Composer::class);
-        $composerConfig = \Mockery::mock(\Composer\Config::class);
-        $composerConfig->allows('get')->andReturn('');
-        $composer->allows('getPackage->getExtra')->andReturn([]);
-        $composer->allows('getConfig')->andReturn($composerConfig);
-
-        $io = new NullIO();
-        $filesystem = new \Composer\Util\Filesystem();
-        $instance = Requirements::forSelectedStepsCommand($composer, $io, $filesystem);
-        $config = $instance->config();
-
-        static::assertTrue($config[Config::IS_WPSTARTER_COMMAND]->unwrap());
-        static::assertTrue($config[Config::IS_WPSTARTER_SELECTED_COMMAND]->unwrap());
-        static::assertFalse($config[Config::IS_COMPOSER_UPDATE]->unwrap());
-        static::assertFalse($config[Config::IS_COMPOSER_INSTALL]->unwrap());
-    }
-
-    public function testComposerInstallInstanceCreation()
-    {
-        $composer = \Mockery::mock(\Composer\Composer::class);
-        $composerConfig = \Mockery::mock(\Composer\Config::class);
-        $composerConfig->allows('get')->andReturn('');
-        $composer->allows('getPackage->getExtra')->andReturn([]);
-        $composer->allows('getConfig')->andReturn($composerConfig);
-
-        $io = new NullIO();
-        $filesystem = new \Composer\Util\Filesystem();
-        $pkg1 = new Package('one', '1.0.0.0', '1.0.0');
-        $pkg2 = new Package('two', '2.0.0.0', '2.0');
-        $instance = Requirements::forComposerInstall($composer, $io, $filesystem, $pkg1, $pkg2);
-        $config = $instance->config();
-
-        static::assertFalse($config[Config::IS_WPSTARTER_COMMAND]->unwrap());
-        static::assertFalse($config[Config::IS_WPSTARTER_SELECTED_COMMAND]->unwrap());
-        static::assertFalse($config[Config::IS_COMPOSER_UPDATE]->unwrap());
-        static::assertTrue($config[Config::IS_COMPOSER_INSTALL]->unwrap());
-        static::assertSame([$pkg1, $pkg2], $config[Config::COMPOSER_UPDATED_PACKAGES]->unwrap());
-    }
-
-    public function testComposerUpdateInstanceCreation()
-    {
-        $composer = \Mockery::mock(\Composer\Composer::class);
-        $composerConfig = \Mockery::mock(\Composer\Config::class);
-        $composerConfig->allows('get')->andReturn('');
-        $composer->allows('getPackage->getExtra')->andReturn([]);
-        $composer->allows('getConfig')->andReturn($composerConfig);
-
-        $io = new NullIO();
-        $filesystem = new \Composer\Util\Filesystem();
-        $instance = Requirements::forComposerUpdate($composer, $io, $filesystem);
-        $config = $instance->config();
-
-        static::assertFalse($config[Config::IS_WPSTARTER_COMMAND]->unwrap());
-        static::assertFalse($config[Config::IS_WPSTARTER_SELECTED_COMMAND]->unwrap());
-        static::assertTrue($config[Config::IS_COMPOSER_UPDATE]->unwrap());
-        static::assertFalse($config[Config::IS_COMPOSER_INSTALL]->unwrap());
-        static::assertSame([], $config[Config::COMPOSER_UPDATED_PACKAGES]->unwrap());
+        parent::setUp();
+        $this->root = $this->createTempDir();
+        $this->cwd = (string) getcwd();
+        // Requirements builds Paths without an explicit root, so root is the current dir.
+        chdir($this->root);
     }
 
     /**
-     * When no configs are there, and config file is not there, configuration ends up as default.
+     * @return void
      */
-    public function testConfigsAreEmptyIfNoExtraValue()
+    protected function tearDown(): void
     {
-        // custom root to make sure wpstarter.json in fixtures root is not loaded
-
-        static::assertSame([], $this->executeExtractConfig([], '/'));
+        chdir($this->cwd);
+        parent::tearDown();
     }
 
-    /**
-     * Settings in extra settings are loaded.
-     */
-    public function testConfigsContainsExtraIfThere()
+    #[Test]
+    #[DataProvider('provideModes')]
+    public function setsModeFlags(string $factory, array $expectedFlags): void
     {
-        $extra = [ComposerPlugin::EXTRA_KEY => ['foo' => 'bar']];
+        $config = $this->factoryRequirements([], $factory)->config();
 
-        // custom root to make sure wpstarter.json in fixtures root is not loaded
-
-        static::assertSame(['foo' => 'bar'], $this->executeExtractConfig($extra, '/'));
-    }
-
-    /**
-     * Settings form a JSON file passed as configs are loaded.
-     */
-    public function testConfigsLoadedFromFileIfNamePassed()
-    {
-        // @see /tests/fixtures/paths-root/custom-starter.json
-        $extra = [ComposerPlugin::EXTRA_KEY => 'custom-starter.json'];
-
-        $config =  $this->executeExtractConfig($extra);
-
-        static::assertSame('copy', $config['content-dev-op']);
-        static::assertSame('./public/boot-hooks.php', $config['early-hook-file']);
-    }
-
-    /**
-     * Settings form default JSON are loaded if file is found.
-     */
-    public function testConfigsLoadedFromDefaultFileIfThere()
-    {
-        // @see /tests/fixtures/paths-root/wpstarter.json
-        $config =  $this->executeExtractConfig([]);
-
-        static::assertSame(false, $config['unknown-dropins']);
-        static::assertSame('4.5.1', $config['wp-version']);
-    }
-
-    /**
-     * Settings loaded from default JSON are loaded and merged with settings in extra.
-     */
-    public function testConfigsLoadedFromDefaultFileAreMerged()
-    {
-        $extra = [
-            ComposerPlugin::EXTRA_KEY => [
-                'foo' => 'bar',
-                'unknown-dropins' => true,
-            ],
+        $actual = [
+            $config->get(Config::IS_WPSTARTER_COMMAND)->unwrap(),
+            $config->get(Config::IS_WPSTARTER_SELECTED_COMMAND)->unwrap(),
+            $config->get(Config::IS_COMPOSER_INSTALL)->unwrap(),
+            $config->get(Config::IS_COMPOSER_UPDATE)->unwrap(),
         ];
 
-        // @see /tests/fixtures/paths-root/wpstarter.json
-        $config =  $this->executeExtractConfig($extra);
+        /** @var array{bool, bool, bool, bool} $expectedFlags */
 
-        static::assertSame(false, $config['unknown-dropins'], 'File wins over extra');
-        static::assertSame('bar', $config['foo']);
-        static::assertSame('4.5.1', $config['wp-version']);
+        static::assertSame($expectedFlags, $actual);
+    }
+
+    #[Test]
+    #[DataProvider('provideComposerModes')]
+    public function storesUpdatedPackagesInComposerMode(callable $factory): void
+    {
+        $one = new Package('test/one', '1.0.0.0', '1.0.0');
+        $two = new Package('test/two', '2.0.0.0', '2.0.0');
+
+        /** @var Requirements $requirements */
+        $requirements = $factory(
+            $this->factoryComposer([], $this->root),
+            new TestIo(),
+            new ComposerFilesystem(),
+            $one,
+            $two
+        );
+
+        $packages = $requirements->config()->get(Config::COMPOSER_UPDATED_PACKAGES)->unwrap();
+
+        static::assertSame([$one, $two], $packages);
+    }
+
+    #[Test]
+    public function exposesBootstrapObjects(): void
+    {
+        $requirements = Requirements::forGenericCommand(
+            $this->factoryComposer([], $this->root),
+            new TestIo(),
+            new ComposerFilesystem()
+        );
+
+        $config = $requirements->config();
+
+        static::assertSame($this->root, $requirements->paths()->root());
+        static::assertSame("{$this->root}/vendor", $requirements->paths()->vendor());
+        static::assertSame([], $config->get(Config::COMPOSER_UPDATED_PACKAGES)->unwrap());
+    }
+
+    #[Test]
+    public function readsConfigFromExtra(): void
+    {
+        $config = $this->factoryRequirements([ComposerPlugin::EXTRA_KEY => ['wp-version' => '7.1']])
+            ->config();
+
+        static::assertSame('7.1.0', $config->get(Config::WP_VERSION)->unwrap());
+    }
+
+    #[Test]
+    public function configFileOverridesExtraObject(): void
+    {
+        $this->createFiles($this->root, [
+            'wpstarter.json' => '{"wp-version": "7.2", "env-file": "my.env"}',
+        ]);
+
+        $extra = [ComposerPlugin::EXTRA_KEY => ['wp-version' => '7.1', 'require-wp' => false]];
+        $config = $this->factoryRequirements($extra)->config();
+
+        static::assertSame('7.2.0', $config->get(Config::WP_VERSION)->unwrap());
+        static::assertSame('my.env', $config->get(Config::ENV_FILE)->unwrap());
+        static::assertFalse($config->get(Config::REQUIRE_WP)->unwrap());
+    }
+
+    #[Test]
+    public function extraStringIsConfigFilePathAndWpStarterJsonOverridesIt(): void
+    {
+        $this->createFiles($this->root, [
+            'config/custom.json' => '{"wp-version": "7.1", "env-file": "my.env"}',
+            'wpstarter.json' => '{"wp-version": "7.2"}',
+        ]);
+
+        $config = $this->factoryRequirements([ComposerPlugin::EXTRA_KEY => '/config/custom.json'])
+            ->config();
+
+        static::assertSame('7.2.0', $config->get(Config::WP_VERSION)->unwrap());
+        static::assertSame('my.env', $config->get(Config::ENV_FILE)->unwrap());
+    }
+
+    #[Test]
+    public function extraStringWorksWithoutWpStarterJson(): void
+    {
+        $this->createFiles($this->root, ['custom.json' => '{"wp-version": "7.1"}']);
+
+        $config = $this->factoryRequirements([ComposerPlugin::EXTRA_KEY => 'custom.json'])
+            ->config();
+
+        static::assertSame('7.1.0', $config->get(Config::WP_VERSION)->unwrap());
+    }
+
+    #[Test]
+    public function invalidConfigFileIsIgnored(): void
+    {
+        $this->createFiles($this->root, ['wpstarter.json' => '{not json']);
+
+        $config = $this->factoryRequirements([ComposerPlugin::EXTRA_KEY => ['wp-version' => '7.1']])
+            ->config();
+
+        static::assertSame('7.1.0', $config->get(Config::WP_VERSION)->unwrap());
+    }
+
+    #[Test]
+    public function wpConfigPathIsRootWhenWordPressParentIsRoot(): void
+    {
+        $config = $this->factoryRequirements([])->config();
+
+        static::assertSame($this->root, $config->get(Config::WP_CONFIG_PATH)->unwrap());
+    }
+
+    #[Test]
+    public function wpConfigPathIsRootWhenNoWpConfigInWordPressParent(): void
+    {
+        $config = $this->factoryRequirements(self::NESTED_WP_EXTRA)->config();
+
+        static::assertSame($this->root, $config->get(Config::WP_CONFIG_PATH)->unwrap());
+    }
+
+    #[Test]
+    public function wpConfigPathIsRootWhenWpConfigInWordPressParentIsNotFromWpStarter(): void
+    {
+        $this->createFiles($this->root, ['public/wp-config.php' => "<?php\n// some config\n"]);
+
+        $config = $this->factoryRequirements(self::NESTED_WP_EXTRA)->config();
+
+        static::assertSame($this->root, $config->get(Config::WP_CONFIG_PATH)->unwrap());
+    }
+
+    #[Test]
+    public function wpConfigPathIsWordPressParentInCompatMode(): void
+    {
+        $this->createFiles($this->root, [
+            'public/wp-config.php' => "<?php\nWordPressEnvBridge::load();\n",
+        ]);
+
+        $config = $this->factoryRequirements(self::NESTED_WP_EXTRA)->config();
+
+        static::assertSame("{$this->root}/public", $config->get(Config::WP_CONFIG_PATH)->unwrap());
+    }
+
+    #[Test]
+    public function usesCustomTemplatesDir(): void
+    {
+        $this->createFiles($this->root, ['my-templates/index.php' => 'custom']);
+
+        $io = new TestIo();
+        $extra = [ComposerPlugin::EXTRA_KEY => ['templates-dir' => 'my-templates']];
+        $paths = $this->factoryRequirements($extra, 'forGenericCommand', $io)->paths();
+
+        static::assertSame("{$this->root}/my-templates/index.php", $paths->template('index.php'));
+        static::assertSame([], $io->errors());
+    }
+
+    #[Test]
+    public function noTemplatesDirUsesDefaultWithoutError(): void
+    {
+        $io = new TestIo();
+        $paths = $this->factoryRequirements([], 'forGenericCommand', $io)->paths();
+
+        static::assertSame($this->defaultTemplate(), $paths->template('index.php'));
+        static::assertSame([], $io->errors());
+    }
+
+    #[Test]
+    public function invalidTemplatesDirFallsBackToDefaultWithError(): void
+    {
+        $io = new TestIo();
+        $extra = [ComposerPlugin::EXTRA_KEY => ['templates-dir' => 'missing']];
+        $paths = $this->factoryRequirements($extra, 'forGenericCommand', $io)->paths();
+
+        static::assertSame($this->defaultTemplate(), $paths->template('index.php'));
+        static::assertMatchesRegularExpression('/invalid.+templates-dir/is', $io->allOutput());
+    }
+
+    #[Test]
+    public function templatesDirThatIsNotADirFallsBackToDefaultWithError(): void
+    {
+        $this->createFiles($this->root, ['templates.txt' => 'not a dir']);
+
+        $io = new TestIo();
+        $extra = [ComposerPlugin::EXTRA_KEY => ['templates-dir' => 'templates.txt']];
+        $paths = $this->factoryRequirements($extra, 'forGenericCommand', $io)->paths();
+
+        static::assertSame($this->defaultTemplate(), $paths->template('index.php'));
+        static::assertMatchesRegularExpression('/templates.+not.+found/is', $io->allOutput());
     }
 
     /**
-     * For unit tests only makes sense to test the extractConfig() method, which is private.
-     *
-     * @param array $extra
-     * @param string $customRoot
-     * @return mixed
+     * @return iterable<string, array{string, array{bool, bool, bool, bool}}>
      */
-    private function executeExtractConfig(array $extra, ?string $customRoot = null): array
+    public static function provideModes(): iterable
     {
-        $tester = \Closure::bind(
-            function (string $rootPath) use ($extra): array {
-                return $this->extractConfig($rootPath, $extra);
-            },
-            (new \ReflectionClass(Requirements::class))->newInstanceWithoutConstructor(),
-            Requirements::class
-        );
+        // Flags: wpstarter command, selected command, composer install, composer update
+        yield 'generic command' => ['forGenericCommand', [true, false, false, false]];
+        yield 'selected steps command' => ['forSelectedStepsCommand', [true, true, false, false]];
+        yield 'composer install' => ['forComposerInstall', [false, false, true, false]];
+        yield 'composer update' => ['forComposerUpdate', [false, false, false, true]];
+    }
 
-        return $tester($customRoot ?: $this->fixturesPath() . '/paths-root', $extra);
+    /**
+     * @return iterable<string, array{callable}>
+     */
+    public static function provideComposerModes(): iterable
+    {
+        yield 'install' => [Requirements::forComposerInstall(...)];
+        yield 'update' => [Requirements::forComposerUpdate(...)];
+    }
+
+    /**
+     * @param array<string, mixed> $extra
+     */
+    private function factoryRequirements(
+        array $extra,
+        string $factory = 'forGenericCommand',
+        ?TestIo $io = null
+    ): Requirements {
+
+        /** @var callable(Composer, IOInterface, ComposerFilesystem):Requirements $constructor */
+        $constructor = [Requirements::class, $factory];
+
+        return $constructor(
+            $this->factoryComposer($extra, $this->root),
+            $io ?? new TestIo(),
+            new ComposerFilesystem()
+        );
+    }
+
+    /**
+     * @return string
+     */
+    private function defaultTemplate(): string
+    {
+        return static::packagePath() . '/templates/index.php';
     }
 }

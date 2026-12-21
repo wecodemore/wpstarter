@@ -1,0 +1,50 @@
+{
+    "name": "wpstarter-e2e/multisite",
+    "description": "SWP Starter e2e tets, scenario 8.",
+    "type": "project",
+    "license": "MIT",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "/wpstarter",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "wecodemore/wpstarter": "4.x-dev"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "packages/*",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "require": {
+        "roots/wordpress": "*",
+        "wecodemore/wpstarter": "4.x-dev",
+        "wpstarter-e2e/ms-mu": "*@dev",
+        "wpstarter-e2e/ms-sunrise": "*@dev",
+        "wpstarter-e2e/ms-theme": "*@dev"
+    },
+    "config": {
+        "allow-plugins": {
+            "composer/installers": true,
+            "roots/wordpress-core-installer": true,
+            "wecodemore/wpstarter": true
+        }
+    },
+    "extra": {
+        "wordpress-install-dir": "wp",
+        "installer-paths": {
+            "wp-content/mu-plugins/{$name}/": ["type:wordpress-muplugin"],
+            "wp-content/themes/{$name}/": ["type:wordpress-theme"],
+            "vendor/{$vendor}/{$name}/": ["type:wordpress-dropin"]
+        },
+        "wpstarter": {
+            "env-file": "site.env"
+        }
+    }
+}

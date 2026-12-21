@@ -1,0 +1,49 @@
+{
+    "name": "wpstarter-e2e/custom-layout",
+    "description": "WP Starter e2e tets, scenario 2.",
+    "type": "project",
+    "license": "MIT",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "/wpstarter",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "wecodemore/wpstarter": "4.x-dev"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "packages/*",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "require": {
+        "roots/wordpress": "*",
+        "wecodemore/wpstarter": "4.x-dev",
+        "wpstarter-e2e/install-dropin": "*@dev",
+        "wpstarter-e2e/mu-bundle": "*@dev",
+        "wpstarter-e2e/mu-single": "*@dev"
+    },
+    "config": {
+        "allow-plugins": {
+            "composer/installers": true,
+            "roots/wordpress-core-installer": true,
+            "wecodemore/wpstarter": true
+        }
+    },
+    "extra": {
+        "wordpress-install-dir": "public/wp",
+        "wordpress-content-dir": "public/content",
+        "installer-paths": {
+            "public/content/mu-plugins/{$name}/": ["type:wordpress-muplugin"],
+            "public/content/plugins/{$name}/": ["type:wordpress-plugin"],
+            "public/content/themes/{$name}/": ["type:wordpress-theme"],
+            "vendor/{$vendor}/{$name}/": ["type:wordpress-dropin"]
+        }
+    }
+}

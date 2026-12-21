@@ -1,0 +1,15 @@
+{
+    "register-theme-folder": "ask",
+    "move-content": true,
+    "env-example": "ask",
+    "check-vcs-ignore": "ask",
+    "create-vcs-ignore-file": "ask",
+    "dropins-op": "ask",
+    "dropins": [
+        "resources/maintenance.php",
+        "http://127.0.0.1:8099/dropins/db-error.php"
+    ],
+    "content-dev-dir": "dev",
+    "content-dev-op": "copy",
+    "prevent-overwrite": ["public/content/blog-*.php"]
+}

@@ -11,725 +11,687 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Tests\Unit\Util;
 
-use Composer\Composer;
-use Composer\Repository\RepositoryManager;
-use Composer\Util\Filesystem;
+use Composer\IO\IOInterface;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use WeCodeMore\WpStarter\ComposerPlugin;
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Step\CheckPathStep;
-use WeCodeMore\WpStarter\Step\ContentDevStep;
-use WeCodeMore\WpStarter\Step\DropinsStep;
-use WeCodeMore\WpStarter\Step\EnvExampleStep;
 use WeCodeMore\WpStarter\Step\FlushEnvCacheStep;
 use WeCodeMore\WpStarter\Step\IndexStep;
-use WeCodeMore\WpStarter\Step\MoveContentStep;
 use WeCodeMore\WpStarter\Step\MuLoaderStep;
-use WeCodeMore\WpStarter\Step\VcsIgnoreCheckStep;
-use WeCodeMore\WpStarter\Step\WpCliCommandsStep;
-use WeCodeMore\WpStarter\Step\WpCliConfigStep;
 use WeCodeMore\WpStarter\Step\WpConfigStep;
-use WeCodeMore\WpStarter\Tests\DummyStep;
+use WeCodeMore\WpStarter\Tests\Fixtures\SelectedStepsFactory\ThrowingStep;
 use WeCodeMore\WpStarter\Tests\TestCase;
-use WeCodeMore\WpStarter\Io\Io;
 use WeCodeMore\WpStarter\Tests\TestIo;
 use WeCodeMore\WpStarter\Tests\TestStepOne;
 use WeCodeMore\WpStarter\Tests\TestStepTwo;
+use WeCodeMore\WpStarter\Util\PackageFinder;
 use WeCodeMore\WpStarter\Util\SelectedStepsFactory;
+use WeCodeMore\WpStarter\Util\UrlDownloader;
 
+#[CoversClass(SelectedStepsFactory::class)]
 class SelectedStepsFactoryTest extends TestCase
 {
-    /**
-     * @test
-     */
-    public function testSelectedCommandModeIsSetAccordingToFlags(): void
+    private const CMD = SelectedStepsFactory::MODE_COMMAND;
+    private const OPT_OUT = SelectedStepsFactory::MODE_COMMAND | SelectedStepsFactory::MODE_OPT_OUT;
+    private const LIST = SelectedStepsFactory::MODE_LIST;
+    private const SKIP_CUSTOM = SelectedStepsFactory::SKIP_CUSTOM_STEPS;
+    private const IGNORE_SKIP = SelectedStepsFactory::IGNORE_SKIP_STEPS_CONFIG;
+    private const SKIP_INDEX = [Config::SKIP_STEPS => [IndexStep::NAME]];
+
+    /** @var array<string, array<string, string>> */
+    private static array $customSteps = [];
+
+    /** @var array<string, array<string, string>> */
+    private static array $commandSteps = [];
+
+    #[Test]
+    #[DataProvider('provideModes')]
+    public function modeIsDeterminedByFlagsAndStepNames(
+        int $flags,
+        array $names,
+        bool $selected,
+        bool $list,
+        bool $fullRun
+    ): void {
+
+        /** @var list<string> $names */
+        $factory = new SelectedStepsFactory($flags, ...$names);
+
+        static::assertSame($selected, $factory->isSelectedCommandMode());
+        static::assertSame($list, $factory->isListMode());
+        static::assertSame($fullRun, $factory->isFullRun());
+    }
+
+    #[Test]
+    #[DataProvider('provideSelections')]
+    public function selectsAndFactoriesSteps(
+        int $flags,
+        array $names,
+        array $settings,
+        array $expected
+    ): void {
+
+        /** @var list<string> $names */
+        $factory = new SelectedStepsFactory($flags, ...$names);
+
+        /** @var array<string, mixed> $settings */
+        static::assertSame($expected, $this->selectedStepNames($factory, $settings));
+        static::assertSame('', $factory->lastError());
+        static::assertSame('', $factory->lastFatalError());
+    }
+
+    #[Test]
+    #[DataProvider('provideNonFatalErrors')]
+    public function invalidNamesAreReportedAndIgnored(
+        int $flags,
+        array $names,
+        array $settings,
+        array $expected,
+        string $errorRegex
+    ): void {
+
+        /** @var list<string> $names */
+        $factory = new SelectedStepsFactory($flags, ...$names);
+
+        /** @var array<string, mixed> $settings */
+        static::assertSame($expected, $this->selectedStepNames($factory, $settings));
+        static::assertMatchesRegularExpression($errorRegex, $factory->lastError());
+    }
+
+    #[Test]
+    #[DataProvider('provideInvalidStepClasses')]
+    public function invalidStepClassesAreReportedAsConfigErrors(string $name, string $class): void
+    {
+        static::assertTrue(class_exists(TestStepTwo::class));
+
+        $factory = SelectedStepsFactory::autorun();
+        $customSteps = [$name => $class, 'test-step-two' => TestStepTwo::class];
+        $all = array_keys(ComposerPlugin::defaultSteps());
+
+        $selected = $this->selectedStepNames($factory, [Config::CUSTOM_STEPS => $customSteps]);
+
+        static::assertSame([...$all, 'test-step-two'], $selected);
+        static::assertMatchesRegularExpression(
+            '/configuration.+one invalid.+' . preg_quote($name, '/') . '/is',
+            $factory->lastError()
+        );
+    }
+
+    #[Test]
+    #[DataProvider('provideFatalErrors')]
+    public function nothingIsSelectedOnFatalErrors(
+        int $flags,
+        array $names,
+        array $settings,
+        string $errorRegex
+    ): void {
+
+        /** @var list<string> $names */
+        $factory = new SelectedStepsFactory($flags, ...$names);
+
+        /** @var array<string, mixed> $settings */
+        static::assertSame([], $this->selectedStepNames($factory, $settings));
+        static::assertMatchesRegularExpression($errorRegex, $factory->lastFatalError());
+    }
+
+    #[Test]
+    public function errorsAreResetOnEachSelection(): void
     {
         $factory = SelectedStepsFactory::autorun();
-        static::assertFalse($factory->isSelectedCommandMode());
 
-        $flags = SelectedStepsFactory::MODE_COMMAND | SelectedStepsFactory::MODE_OPT_OUT;
-        $factory = new SelectedStepsFactory($flags);
-        static::assertFalse($factory->isSelectedCommandMode());
+        $this->selectedStepNames($factory, [Config::SKIP_STEPS => ['foo']]);
+        static::assertNotSame('', $factory->lastError());
 
-        $flags = SelectedStepsFactory::MODE_COMMAND | SelectedStepsFactory::MODE_OPT_OUT;
-        $factory = new SelectedStepsFactory($flags, 'foo', 'bar');
-        static::assertFalse($factory->isSelectedCommandMode());
-
-        $flags = SelectedStepsFactory::MODE_COMMAND;
-        $factory = new SelectedStepsFactory($flags);
-        static::assertFalse($factory->isSelectedCommandMode());
-
-        $flags = SelectedStepsFactory::MODE_COMMAND;
-        $factory = new SelectedStepsFactory($flags, 'foo', 'bar');
-        static::assertTrue($factory->isSelectedCommandMode());
-
-        $flags = SelectedStepsFactory::MODE_COMMAND | SelectedStepsFactory::SKIP_CUSTOM_STEPS;
-        $factory = new SelectedStepsFactory($flags, 'foo', 'bar');
-        static::assertTrue($factory->isSelectedCommandMode());
-    }
-
-    /**
-     * @test
-     */
-    public function testLastErrorEmptyBeforeRunning(): void
-    {
-        $autorun = SelectedStepsFactory::autorun();
-        $command = new SelectedStepsFactory(SelectedStepsFactory::MODE_COMMAND, 'foo');
-
-        static::assertSame('', $autorun->lastError());
-        static::assertSame('', $command->lastError());
-    }
-
-    /**
-     * @test
-     */
-    public function testLastFatalErrorEmptyBeforeRunning(): void
-    {
-        $autorun = SelectedStepsFactory::autorun();
-        $command = new SelectedStepsFactory(SelectedStepsFactory::MODE_COMMAND, 'foo');
-
-        static::assertSame('', $autorun->lastFatalError());
-        static::assertSame('', $command->lastFatalError());
-    }
-
-    /**
-     * @test
-     */
-    public function testOptInValidSteps(): void
-    {
-        $factory = new SelectedStepsFactory(
-            SelectedStepsFactory::MODE_COMMAND,
-            CheckPathStep::NAME,
-            FlushEnvCacheStep::NAME
-        );
-
-        $locator = $this->factoryLocator(
-            $this->factoryConfig(),
-            \Mockery::mock(Filesystem::class),
-            \Mockery::mock(Io::class)
-        );
-
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertCount(2, $steps);
-        static::assertInstanceOf(CheckPathStep::class, $steps[0]);
-        static::assertInstanceOf(FlushEnvCacheStep::class, $steps[1]);
+        $this->selectedStepNames($factory);
         static::assertSame('', $factory->lastError());
     }
 
-    /**
-     * @test
-     *
-     * @dataProvider provideStepClasses
-     */
-    public function testOptInValidStepsWithAlias(string $stepName, string $stepClass): void
+    #[Test]
+    public function deprecatedAliasesAreReportedInVerboseMode(): void
     {
-        $io = new TestIo();
-        $composer = $this->factoryComposer($io);
+        $io = new TestIo(IOInterface::VERBOSE);
+        $factory = new SelectedStepsFactory(self::CMD, 'build-wpconfig');
 
-        $locator = $this->factoryLocator(
-            $this->factoryConfig(),
-            new Filesystem(),
-            new Io($io),
-            $composer,
-            $io,
-            $this->factoryPaths()
+        $this->selectedStepNames($factory, [], $io);
+
+        static::assertMatchesRegularExpression(
+            '/build-wpconfig.+deprecated.+wpconfig/is',
+            implode("\n", $io->outputs())
+        );
+    }
+
+    #[Test]
+    #[DataProvider('provideAliases')]
+    public function findsStepNameByAlias(string $alias, ?string $expected): void
+    {
+        $valid = array_keys(ComposerPlugin::defaultSteps());
+
+        static::assertSame($expected, SelectedStepsFactory::findStepNameByAlias($alias, $valid));
+    }
+
+    public static function provideListings(): iterable
+    {
+        yield 'skip-steps config applies' => [
+            self::LIST,
+            [],
+            [WpConfigStep::NAME, 'test-step-one', 'test-step-two'],
+            [IndexStep::NAME],
+            '/\b1 step.+not\s+included.+excluded/is',
+        ];
+        yield 'skip-steps config ignored' => [
+            self::LIST | self::IGNORE_SKIP,
+            [],
+            [IndexStep::NAME, 'test-step-one', 'test-step-two'],
+            [],
+            null,
+        ];
+        yield 'opt-out names' => [
+            self::LIST | self::OPT_OUT,
+            [WpConfigStep::NAME],
+            ['test-step-one', 'test-step-two'],
+            [IndexStep::NAME, WpConfigStep::NAME],
+            '/\b1 step.+excluded.+\b1 step.+skipped/is',
+        ];
+        yield 'skip-custom' => [
+            self::LIST | self::SKIP_CUSTOM | self::IGNORE_SKIP,
+            [],
+            [IndexStep::NAME, 'test-step-one'],
+            ['test-step-two'],
+            null,
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideListings')]
+    public function listModePrintsStepsAndFactoriesNothing(
+        int $flags,
+        array $names,
+        array $listed,
+        array $notListed,
+        ?string $noteRegex
+    ): void {
+
+        $io = new TestIo();
+
+        /** @var list<string> $names */
+        $factory = new SelectedStepsFactory($flags, ...$names);
+
+        $selected = $this->selectedStepNames(
+            $factory,
+            self::$customSteps + self::$commandSteps + self::SKIP_INDEX,
+            $io
         );
 
-        $nameParts = str_split($stepName, (int)ceil(strlen($stepName) / 2));
-        $alt1 = implode('_', $nameParts);
-        $alt2 = implode('-', $nameParts);
-        $names = [
-            $alt1,
-            $alt2,
-            '-._.-' . $alt1,
-            '-._.-' . $alt2,
-            $alt1 . '--',
-            $alt2 . '/',
-            implode('---', $nameParts),
-            implode('/', $nameParts),
-            '-' . implode('//', $nameParts) . '__',
-            'build.~.' . $stepName,
-            'build' . $stepName,
-            'build' . $alt1,
-            'build' . $alt2,
-            'build-' . $alt1,
-            'build-' . $alt2,
-            'build-' . $stepName,
-            'build_' . $alt1,
-            'build_' . $alt2,
-            'build_' . $stepName,
-            'build.' . $alt1,
-            'build.' . $alt2,
-            'build.' . $stepName,
-            'build.~.' . $alt1,
-            'build.~.' . $alt2,
-            'build.~.' . $stepName,
-        ];
+        static::assertSame([], $selected);
+
+        /** @var list<string> $listed */
+        foreach ($listed as $name) {
+            static::assertTrue($this->isListed($io, $name));
+        }
+
+        /** @var list<string> $notListed */
+        foreach ($notListed as $name) {
+            static::assertFalse($this->isListed($io, $name));
+        }
+        $output = implode("\n", $io->outputs());
+
+        ($noteRegex === null)
+            ? static::assertDoesNotMatchRegularExpression('/not\s+included/i', $output)
+            : static::assertMatchesRegularExpression($noteRegex, $output);
+        static::assertSame([], $io->errors());
+    }
+
+    #[Test]
+    public function listModeMarksCommandStepsAndPrintsDocBlockDescriptions(): void
+    {
+        $io = new TestIo();
+        $factory = new SelectedStepsFactory(self::LIST);
+
+        $this->selectedStepNames($factory, self::$customSteps + self::$commandSteps, $io);
+
+        static::assertTrue($io->hasOutputThatMatches('~test-step-one(</\w+>)?\*~'));
+        static::assertFalse($io->hasOutputThatMatches('~test-step-two(</\w+>)?\*~'));
+        static::assertTrue($io->hasOutputThatMatches('/single line doc bloc/i'));
+        static::assertTrue($io->hasOutputThatMatches('/multi-line doc bloc/i'));
+    }
+
+    #[Test]
+    public function listModeOutput(): void
+    {
+        self::loadFixtures();
+
+        $io = new TestIo();
+        $defaults = array_keys(ComposerPlugin::defaultSteps());
+        $settings = self::$customSteps + self::$commandSteps + [Config::SKIP_STEPS => $defaults];
+        $names = $this->selectedStepNames(new SelectedStepsFactory(self::LIST), $settings, $io);
+        $output = implode(' ', $io->outputs());
 
         foreach ($names as $name) {
-            $factory = new SelectedStepsFactory(
-                SelectedStepsFactory::MODE_COMMAND,
-                $name
-            );
-
-            $steps = $factory->selectAndFactory($locator, $composer);
-
-            $message = "For {$name} of {$stepName} => {$stepClass}";
-            static::assertCount(1, $steps, $message);
-            static::assertInstanceOf($stepClass, $steps[0], $message);
-            static::assertSame('', $factory->lastError(), $message);
+            static::assertMatchesRegularExpression("/>{$name}</i", $output);
+            static::assertSame(1, substr_count($output, "/>{$name}</i"));
         }
+
+        static::assertMatchesRegularExpression('/\* command only/i', $output);
+
+        // one * per command step + 1 for the "command only" note
+        static::assertSame(substr_count($output, '*'), count(self::$commandSteps) + 1);
+
+        static::assertMatchesRegularExpression(
+            sprintf('/%d step.+?not.+?included/i', count($defaults)),
+            $output
+        );
+    }
+
+    #[Test]
+    public function listModePrintsNoCommandOnlyLegendWithoutCommandSteps(): void
+    {
+        $io = new TestIo();
+
+        $this->selectedStepNames(new SelectedStepsFactory(self::LIST), [], $io);
+
+        static::assertTrue($this->isListed($io, IndexStep::NAME));
+        static::assertFalse($io->hasOutputThatMatches('/command only/i'));
+    }
+
+    #[Test]
+    #[DataProvider('provideExclusionNotes')]
+    public function listModePrintsExactExclusionNote(
+        int $flags,
+        array $names,
+        array $toSkipInConfig,
+        int $expectedSkipByConfig,
+        int $expectedSkipByCommand
+    ): void {
+
+        $io = new TestIo();
+        /** @var list<string> $names */
+        $factory = new SelectedStepsFactory($flags, ...$names);
+
+        $this->selectedStepNames($factory, [Config::SKIP_STEPS => $toSkipInConfig], $io);
+
+        $output = implode(' ', array_map('trim', $io->outputs()));
+
+        $byConfigRegex = sprintf("/%d.+?step.+?excluded.+?composer\.json/i", $expectedSkipByConfig);
+        $byCommandRegex = sprintf('/%d.+?step.+?skipped.+?command/i', $expectedSkipByCommand);
+
+        ($expectedSkipByConfig > 0)
+            ? static::assertMatchesRegularExpression($byConfigRegex, $output)
+            : static::assertDoesNotMatchRegularExpression($byConfigRegex, $output);
+
+        ($expectedSkipByCommand > 0)
+            ? static::assertMatchesRegularExpression($byCommandRegex, $output)
+            : static::assertDoesNotMatchRegularExpression($byCommandRegex, $output);
+    }
+
+    #[Test]
+    #[DataProvider('provideSkipNoticeCases')]
+    public function stepsSkippedByConfigAreReportedOnlyInVerboseAutorun(
+        int $flags,
+        int $verbosity,
+        bool $expectedSkipped
+    ): void {
+
+        /** @var 1|2|4|8|16 $verbosity */
+        $io = new TestIo($verbosity);
+
+        $this->selectedStepNames(new SelectedStepsFactory($flags), self::SKIP_INDEX, $io);
+
+        $output = implode(' ', array_map('trim', $io->outputs()));
+
+        $regex = sprintf('/%s.+?skipped+.+?config/i', IndexStep::NAME);
+        $expectedSkipped
+            ? static::assertMatchesRegularExpression($regex, $output)
+            : static::assertDoesNotMatchRegularExpression($regex, $output);
+    }
+
+    #[Test]
+    public function listModeWritesFactoryErrors(): void
+    {
+        $io = new TestIo();
+        $factory = new SelectedStepsFactory(self::LIST);
+        $settings = [Config::CUSTOM_STEPS => ['missing' => 'Acme\\Missing\\Step']];
+
+        $this->selectedStepNames($factory, $settings, $io);
+
+        static::assertFalse($this->isListed($io, 'missing'));
+        static::assertMatchesRegularExpression(
+            '/configuration.+invalid.+missing/is',
+            implode("\n", $io->errors())
+        );
     }
 
     /**
-     * @test
+     * @return iterable<string, array{int, array<string>, bool, bool, bool}>
      */
-    public function testOptInBothValidInvalidSteps(): void
+    public static function provideModes(): iterable
     {
-        $factory = new SelectedStepsFactory(
-            SelectedStepsFactory::MODE_COMMAND,
-            CheckPathStep::NAME,
-            'foo'
-        );
-
-        $locator = $this->factoryLocator(
-            $this->factoryConfig(),
-            \Mockery::mock(Filesystem::class),
-            \Mockery::mock(Io::class)
-        );
-
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertCount(1, $steps);
-        static::assertInstanceOf(CheckPathStep::class, $steps[0]);
-        static::assertStringContainsString('invalid step', $factory->lastError());
-    }
-
-    /**
-     * @test
-     */
-    public function testOptInInvalidSteps(): void
-    {
-        $factory = new SelectedStepsFactory(
-            SelectedStepsFactory::MODE_COMMAND,
-            'foo',
-            'bar'
-        );
-
-        $locator = $this->factoryLocator($this->factoryConfig(), \Mockery::mock(Io::class));
-
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertCount(0, $steps);
-        static::assertStringContainsString('invalid steps', $factory->lastError());
-    }
-
-    /**
-     * @test
-     */
-    public function testOptInCommandSteps(): void
-    {
-        $factory = new SelectedStepsFactory(SelectedStepsFactory::MODE_COMMAND, 'dummy');
-
-        $config = [Config::COMMAND_STEPS => ['dummy' => DummyStep::class]];
-        $locator = $this->factoryLocator($this->factoryConfig($config), \Mockery::mock(Io::class));
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertCount(1, $steps);
-        static::assertInstanceOf(DummyStep::class, $steps[0]);
-        static::assertSame('', $factory->lastError());
-    }
-
-    /**
-     * @test
-     */
-    public function testOptInCommandStepsWrongName(): void
-    {
-        $factory = new SelectedStepsFactory(SelectedStepsFactory::MODE_COMMAND, 'cmd-step');
-
-        $config = [Config::COMMAND_STEPS => ['cmd-step' => DummyStep::class]];
-        $locator = $this->factoryLocator($this->factoryConfig($config), \Mockery::mock(Io::class));
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertCount(0, $steps);
-        static::assertStringContainsString('invalid step setting', $factory->lastError());
-    }
-
-    /**
-     * @test
-     */
-    public function testOptInValidStepsWithSkipConfig(): void
-    {
-        $factory = new SelectedStepsFactory(
-            SelectedStepsFactory::MODE_COMMAND,
-            CheckPathStep::NAME,
-            FlushEnvCacheStep::NAME
-        );
-
-        $locator = $this->factoryLocator(
-            $this->factoryConfig([Config::SKIP_STEPS => [CheckPathStep::NAME]]),
-            \Mockery::mock(Filesystem::class),
-            \Mockery::mock(Io::class)
-        );
-
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertCount(1, $steps);
-        static::assertInstanceOf(FlushEnvCacheStep::class, $steps[0]);
-        static::assertStringContainsString('--ignore-skip-config', $factory->lastError());
-    }
-
-    /**
-     * @test
-     */
-    public function testOptInValidStepsWithSkipButSkipConfigIgnored(): void
-    {
-        $factory = new SelectedStepsFactory(
-            SelectedStepsFactory::MODE_COMMAND | SelectedStepsFactory::IGNORE_SKIP_STEPS_CONFIG,
-            CheckPathStep::NAME,
-            FlushEnvCacheStep::NAME
-        );
-
-        $locator = $this->factoryLocator(
-            $this->factoryConfig([Config::SKIP_STEPS => CheckPathStep::class]),
-            \Mockery::mock(Filesystem::class),
-            \Mockery::mock(Io::class)
-        );
-
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertCount(2, $steps);
-        static::assertInstanceOf(CheckPathStep::class, $steps[0]);
-        static::assertInstanceOf(FlushEnvCacheStep::class, $steps[1]);
-        static::assertSame('', $factory->lastError());
-    }
-
-    /**
-     * @test
-     */
-    public function testOptOutValidSteps(): void
-    {
-        $factory = new SelectedStepsFactory(
-            SelectedStepsFactory::MODE_COMMAND | SelectedStepsFactory::MODE_OPT_OUT,
-            CheckPathStep::NAME,
-            WpConfigStep::NAME,
-            IndexStep::NAME,
-            MuLoaderStep::NAME,
-            EnvExampleStep::NAME,
-            DropinsStep::NAME,
-            MoveContentStep::NAME,
-            ContentDevStep::NAME,
-            VcsIgnoreCheckStep::NAME,
-            WpCliConfigStep::NAME,
-            WpCliCommandsStep::NAME
-        );
-
-        $locator = $this->factoryLocator(
-            $this->factoryConfig(),
-            \Mockery::mock(Filesystem::class),
-            \Mockery::mock(Io::class),
-            $this->factoryPaths()
-        );
-
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertCount(1, $steps);
-        static::assertInstanceOf(FlushEnvCacheStep::class, $steps[0]);
-        static::assertSame('', $factory->lastError());
-    }
-
-    /**
-     * @test
-     */
-    public function testOptOutBothValidAndInvalidSteps(): void
-    {
-        $factory = new SelectedStepsFactory(
-            SelectedStepsFactory::MODE_COMMAND | SelectedStepsFactory::MODE_OPT_OUT,
-            CheckPathStep::NAME,
-            WpConfigStep::NAME,
-            IndexStep::NAME,
-            MuLoaderStep::NAME,
-            EnvExampleStep::NAME,
-            DropinsStep::NAME,
-            MoveContentStep::NAME,
-            ContentDevStep::NAME,
-            WpCliConfigStep::NAME,
-            WpCliCommandsStep::NAME,
-            'foo'
-        );
-
-        $locator = $this->factoryLocator(
-            $this->factoryConfig(),
-            \Mockery::mock(Filesystem::class),
-            \Mockery::mock(Io::class)
-        );
-
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertCount(1, $steps);
-        static::assertInstanceOf(FlushEnvCacheStep::class, $steps[0]);
-        static::assertStringContainsString('invalid step name', $factory->lastError());
-    }
-
-    /**
-     * @test
-     */
-    public function testOptOutValidStepsWithSkipConfig(): void
-    {
-        $factory = new SelectedStepsFactory(
-            SelectedStepsFactory::MODE_COMMAND | SelectedStepsFactory::MODE_OPT_OUT,
-            CheckPathStep::NAME,
-            WpConfigStep::NAME,
-            IndexStep::NAME
-        );
-
-        $config = [
-            Config::SKIP_STEPS => [
-                MuLoaderStep::NAME,
-                EnvExampleStep::NAME,
-                DropinsStep::NAME,
-                MoveContentStep::NAME,
-                ContentDevStep::NAME,
-                VcsIgnoreCheckStep::NAME,
-                WpCliConfigStep::NAME,
-            ],
+        yield 'autorun' => [0, [], false, false, true];
+        yield 'names without command mode' => [0, ['index'], false, false, true];
+        yield 'command without names' => [self::CMD, [], false, false, true];
+        yield 'command with names' => [self::CMD, ['index'], true, false, false];
+        yield 'command with names and skip-custom' => [
+            self::CMD | self::SKIP_CUSTOM,
+            ['index'],
+            true,
+            false,
+            false,
         ];
-
-        $locator = $this->factoryLocator(
-            $this->factoryConfig($config),
-            \Mockery::mock(Filesystem::class),
-            \Mockery::mock(Io::class)
-        );
-
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertCount(2, $steps);
-        static::assertInstanceOf(FlushEnvCacheStep::class, $steps[0]);
-        static::assertInstanceOf(WpCliCommandsStep::class, $steps[1]);
-        static::assertSame('', $factory->lastError());
+        yield 'opt-out with names' => [self::OPT_OUT, ['index'], false, false, true];
+        yield 'list' => [self::LIST, [], false, true, false];
+        yield 'list opt-out' => [self::LIST | self::OPT_OUT, ['index'], false, true, false];
     }
 
     /**
-     * @test
+     * @return iterable<string, array{int, array<string>, array<string, mixed>, array<string>}>
      */
-    public function testOptOutValidStepsWithSkipConfigWithIgnoredSkipConfig(): void
+    public static function provideSelections(): iterable
     {
-        $flags = SelectedStepsFactory::MODE_COMMAND
-            | SelectedStepsFactory::MODE_OPT_OUT
-            | SelectedStepsFactory::IGNORE_SKIP_STEPS_CONFIG;
+        self::loadFixtures();
 
-        $factory = new SelectedStepsFactory(
-            $flags,
-            WpConfigStep::NAME,
-            IndexStep::NAME,
+        $all = array_keys(ComposerPlugin::defaultSteps());
+        $without = static fn (string ...$names): array => array_values(array_diff($all, $names));
+
+        yield 'autorun: defaults and custom steps' => [
+            0,
+            [],
+            self::$customSteps + self::$commandSteps,
+            [...$all, 'test-step-two'],
+        ];
+        yield 'autorun: skip-steps config applies' => [
+            0,
+            [],
+            self::SKIP_INDEX,
+            $without(IndexStep::NAME),
+        ];
+        yield 'autorun: CLI-only flags have no effect' => [
+            self::SKIP_CUSTOM | self::IGNORE_SKIP,
+            [],
+            self::$customSteps + self::SKIP_INDEX,
+            [...$without(IndexStep::NAME), 'test-step-two'],
+        ];
+        yield 'command without names: defaults and custom steps' => [
+            self::CMD,
+            [],
+            self::$customSteps + self::$commandSteps,
+            [...$all, 'test-step-two'],
+        ];
+        yield 'command without names: skip-custom' => [
+            self::CMD | self::SKIP_CUSTOM,
+            [],
+            self::$customSteps,
+            $all,
+        ];
+        yield 'command without names: skip-steps config applies' => [
+            self::CMD,
+            [],
+            self::SKIP_INDEX,
+            $without(IndexStep::NAME),
+        ];
+        yield 'command without names: skip-steps config ignored' => [
+            self::CMD | self::IGNORE_SKIP,
+            [],
+            self::SKIP_INDEX,
+            $all,
+        ];
+        yield 'opt-out: given names are skipped' => [
+            self::OPT_OUT,
+            [IndexStep::NAME, WpConfigStep::NAME],
+            [],
+            $without(IndexStep::NAME, WpConfigStep::NAME),
+        ];
+        yield 'opt-out: custom steps can be skipped' => [
+            self::OPT_OUT,
+            ['test-step-two'],
+            self::$customSteps,
+            $all,
+        ];
+        yield 'opt-out: input and config skips both apply' => [
+            self::OPT_OUT,
+            [WpConfigStep::NAME],
+            self::SKIP_INDEX,
+            $without(IndexStep::NAME, WpConfigStep::NAME),
+        ];
+        yield 'opt-out: command steps never included' => [
+            self::OPT_OUT,
+            [IndexStep::NAME],
+            self::$commandSteps,
+            $without(IndexStep::NAME),
+        ];
+        yield 'opt-in: only given steps, in given order' => [
+            self::CMD,
+            [WpConfigStep::NAME, CheckPathStep::NAME],
+            [],
+            [WpConfigStep::NAME, CheckPathStep::NAME],
+        ];
+        yield 'opt-in: aliases are resolved' => [
+            self::CMD,
+            ['build-wpconfig', 'flush-env-cache'],
+            [],
+            [WpConfigStep::NAME, FlushEnvCacheStep::NAME],
+        ];
+        yield 'opt-in: command steps' => [
+            self::CMD,
+            ['test-step-one'],
+            self::$commandSteps,
+            ['test-step-one'],
+        ];
+        yield 'opt-in: custom steps despite skip-custom' => [
+            self::CMD | self::SKIP_CUSTOM,
+            ['test-step-two'],
+            self::$customSteps,
+            ['test-step-two'],
+        ];
+        yield 'opt-in: steps in skip-steps config still run' => [
+            self::CMD,
+            [IndexStep::NAME],
+            self::SKIP_INDEX,
+            [IndexStep::NAME],
+        ];
+    }
+
+    /**
+     * @return iterable<string, array{int, array<string>, array<mixed>, list<string>, string}>
+     */
+    public static function provideNonFatalErrors(): iterable
+    {
+        self::loadFixtures();
+
+        $all = array_keys(ComposerPlugin::defaultSteps());
+
+        yield 'opt-in: unknown name' => [
+            self::CMD,
+            [IndexStep::NAME, 'foo'],
+            [],
+            [IndexStep::NAME],
+            '/input.+one invalid/i',
+        ];
+        yield 'opt-out: unknown names' => [
+            self::OPT_OUT,
+            ['foo', 'bar'],
+            [],
+            $all,
+            '/input.+2 invalid/i',
+        ];
+        yield 'opt-out: custom step name with skip-custom' => [
+            self::OPT_OUT | self::SKIP_CUSTOM,
+            ['test-step-two'],
+            self::$customSteps,
+            $all,
+            '/input.+one invalid/i',
+        ];
+        yield 'skip-steps config: unknown name' => [
+            0,
+            [],
+            [Config::SKIP_STEPS => ['foo']],
+            $all,
+            '/configuration.+one invalid/i',
+        ];
+    }
+
+    /**
+     * @return iterable<string, array{int, list<string>, array<mixed>, string}>
+     */
+    public static function provideFatalErrors(): iterable
+    {
+        yield 'opt-in: no valid names' => [
+            self::CMD,
+            ['foo', 'bar'],
+            [],
+            '/no valid step.+input.+2 invalid/is',
+        ];
+        yield 'opt-in: only an invalid custom step' => [
+            self::CMD,
+            ['missing'],
+            [Config::CUSTOM_STEPS => ['missing' => 'Acme\\Missing\\Step']],
+            '/no valid step.+input.+configuration.+missing/is',
+        ];
+        yield 'opt-out without names' => [
+            self::OPT_OUT,
+            [],
+            [],
+            '/no valid step.+expecting.+step names/is',
+        ];
+    }
+
+    /**
+     * @return iterable<string, array{int, list<string>, list<string>, int, int}>
+     */
+    public static function provideExclusionNotes(): iterable
+    {
+        $optOut = self::LIST | self::OPT_OUT;
+
+        yield 'one by config' => [
+            self::LIST,
+            [],
+            [IndexStep::NAME],
+            1, // by config
+            0, // by input
+        ];
+        yield 'one by input' => [
+            $optOut,
+            [IndexStep::NAME],
+            [],
+            0, // by config
+            1, // by input
+        ];
+        yield 'many by input' => [
+            $optOut,
+            [IndexStep::NAME, WpConfigStep::NAME],
+            [],
+            0, // by config
+            2, // by input
+        ];
+        yield 'by config and by input' => [
+            $optOut,
+            [CheckPathStep::NAME],
+            [IndexStep::NAME, WpConfigStep::NAME],
+            2, // by config
+            1, // by input
+        ];
+    }
+
+    /**
+     * @return iterable<string, array{int, int, bool}>
+     */
+    public static function provideSkipNoticeCases(): iterable
+    {
+        yield 'autorun' => [0, IOInterface::VERBOSE, true];
+        yield 'autorun, not verbose' => [0, IOInterface::NORMAL, false];
+        yield 'command' => [self::CMD, IOInterface::VERBOSE, false];
+        yield 'list' => [self::LIST, IOInterface::VERBOSE, false];
+    }
+
+    /**
+     * @return iterable<string, array{string, string|null}>
+     */
+    public static function provideAliases(): iterable
+    {
+        yield 'build prefix stripped, special chars kept' => [
+            'build-' . MuLoaderStep::NAME,
             MuLoaderStep::NAME,
-            EnvExampleStep::NAME,
-            DropinsStep::NAME,
-            MoveContentStep::NAME,
-            ContentDevStep::NAME,
-            WpCliConfigStep::NAME,
-            VcsIgnoreCheckStep::NAME
-        );
-
-        $config = [
-            Config::SKIP_STEPS => [
-                CheckPathStep::class,
-                VcsIgnoreCheckStep::NAME,
-            ],
         ];
+        yield 'exact name' => [WpConfigStep::NAME, WpConfigStep::NAME];
+        yield 'exact name with special chars' => [MuLoaderStep::NAME, MuLoaderStep::NAME];
+        yield 'special chars stripped' => ['wp-config', WpConfigStep::NAME];
+        yield 'build prefix stripped' => ['build-wpconfig', WpConfigStep::NAME];
+        yield 'build prefix and special chars stripped' => ['build_wp-config', WpConfigStep::NAME];
+        yield 'dashed name' => ['flush-env-cache', FlushEnvCacheStep::NAME];
+        yield 'no fuzzy match' => ['muloader', null];
+        yield 'unknown' => ['foo', null];
+        yield 'only build' => ['build', null];
+        yield 'empty' => ['', null];
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideInvalidStepClasses(): iterable
+    {
+        assert(class_exists(ThrowingStep::class));
+        assert(class_exists(TestStepOne::class));
+
+        yield 'not autoloadable' => ['missing', 'Acme\\Missing\\Step'];
+        yield 'not a step' => ['not-a-step', \ArrayObject::class];
+        yield 'constructor throws' => ['throwing', ThrowingStep::class];
+        yield 'name() differs from key' => ['wrong-name', TestStepOne::class];
+    }
+
+    /**
+     * @param SelectedStepsFactory $factory
+     * @param array<string, mixed> $settings
+     * @param TestIo|null $io
+     * @return list<non-empty-string>
+     */
+    private function selectedStepNames(
+        SelectedStepsFactory $factory,
+        array $settings = [],
+        ?TestIo $io = null
+    ): array {
 
         $locator = $this->factoryLocator(
-            $this->factoryConfig($config),
-            \Mockery::mock(Filesystem::class),
-            \Mockery::mock(Io::class)
+            $this->factoryConfig($settings),
+            $this->factoryIo($io ?? new TestIo()),
+            \Mockery::mock(PackageFinder::class),
+            \Mockery::mock(UrlDownloader::class)
         );
 
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertCount(3, $steps);
-        static::assertInstanceOf(CheckPathStep::class, $steps[0]);
-        static::assertInstanceOf(FlushEnvCacheStep::class, $steps[1]);
-        static::assertInstanceOf(WpCliCommandsStep::class, $steps[2]);
-        static::assertSame('', $factory->lastError());
-    }
-
-    /**
-     * @test
-     */
-    public function testOptOutWithoutAnySteps(): void
-    {
-        $flags = SelectedStepsFactory::MODE_COMMAND
-            | SelectedStepsFactory::MODE_OPT_OUT
-            | SelectedStepsFactory::IGNORE_SKIP_STEPS_CONFIG;
-
-        $factory = new SelectedStepsFactory($flags);
-
-        $locator = $this->factoryLocator($this->factoryConfig(), \Mockery::mock(Io::class));
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertSame([], $steps);
-        static::assertStringContainsString('was expecting one or more step', $factory->lastError());
-    }
-
-    /**
-     * @test
-     */
-    public function testListAll(): void
-    {
-        $flags = SelectedStepsFactory::MODE_LIST;
-
-        $factory = new SelectedStepsFactory($flags);
-
-        $io = new TestIo();
-
-        $locator = $this->factoryLocator($this->factoryConfig(), new Io($io));
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertSame([], $steps);
-        static::assertSame('', $factory->lastError());
-        static::assertTrue($io->hasOutputThatMatches('/available commands/i'));
-        static::assertFalse($io->hasOutputThatMatches('/\* Command only/i'));
-        foreach (array_keys(ComposerPlugin::defaultSteps()) as $name) {
-            static::assertTrue($io->hasOutputThatMatches("~{$name}~i"));
-        }
-    }
-
-    /**
-     * @test
-     */
-    public function testListNotListExcluded(): void
-    {
-        $flags = SelectedStepsFactory::MODE_LIST;
-
-        $factory = new SelectedStepsFactory($flags);
-
-        $allSteps = ComposerPlugin::defaultSteps();
-
-        $config = $this->factoryConfig(['skip-steps' => [EnvExampleStep::NAME]]);
-        $io = new TestIo();
-
-        $locator = $this->factoryLocator($config, new Io($io));
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertSame([], $steps);
-        static::assertSame('', $factory->lastError());
-        static::assertTrue($io->hasOutputThatMatches('/available commands/i'));
-        static::assertFalse($io->hasOutputThatMatches('/\* Command only/i'));
-        foreach (array_keys($allSteps) as $name) {
-            ($name === EnvExampleStep::NAME)
-                ? static::assertFalse($io->hasOutputThatMatches("~{$name}~i"))
-                : static::assertTrue($io->hasOutputThatMatches("~{$name}~i"));
+        $steps = $factory->selectAndFactory($locator, $this->factoryComposer());
+        $names = [];
+        foreach ($steps as $step) {
+            $name = $step->name();
+            static::assertFalse($name === '');
+            $names[] = $name;
         }
 
-        static::assertTrue($io->hasOutputThatMatches("~is not included because excluded~i"));
-        static::assertFalse($io->hasOutputThatMatches("~is not included because skipped~i"));
+        return $names;
     }
 
     /**
-     * @test
+     * @param TestIo $io
+     * @param string $name
+     * @return bool
      */
-    public function testListIncludeExcludedIfConfigIgnored(): void
+    private function isListed(TestIo $io, string $name): bool
     {
-        $flags = SelectedStepsFactory::MODE_LIST | SelectedStepsFactory::IGNORE_SKIP_STEPS_CONFIG;
-
-        $factory = new SelectedStepsFactory($flags);
-
-        $allSteps = ComposerPlugin::defaultSteps();
-        $exclude = array_rand($allSteps, 2);
-
-        $config = $this->factoryConfig(['skip-steps' => $exclude]);
-        $io = new TestIo();
-
-        $locator = $this->factoryLocator($config, new Io($io));
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertSame([], $steps);
-        static::assertSame('', $factory->lastError());
-        static::assertTrue($io->hasOutputThatMatches('/available commands/i'));
-        static::assertFalse($io->hasOutputThatMatches('/\* Command only/i'));
-        foreach (array_keys($allSteps) as $name) {
-            static::assertTrue($io->hasOutputThatMatches("~{$name}~i"));
-        }
+        return $io->hasOutputThatMatches('~(^|\s|>)' . preg_quote($name, '~') . '(<|\*|\s*$)~');
     }
 
     /**
-     * @test
+     * @return void
      */
-    public function testListSkipGivenWhenOptOut(): void
+    private static function loadFixtures(): void
     {
-        $flags = SelectedStepsFactory::MODE_LIST | SelectedStepsFactory::MODE_OPT_OUT;
+        require_once static::fixturesPath('TestStepOne.php');
+        require_once static::fixturesPath('TestStepTwo.php');
+        require_once static::fixturesPath('SelectedStepsFactory/ThrowingStep.php');
 
-        $allSteps = ComposerPlugin::defaultSteps();
+        assert(class_exists(TestStepOne::class));
+        assert(class_exists(TestStepTwo::class));
 
-        $factory = new SelectedStepsFactory($flags, EnvExampleStep::NAME);
-
-        $config = $this->factoryConfig();
-        $io = new TestIo();
-
-        $locator = $this->factoryLocator($config, new Io($io));
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertSame([], $steps);
-        static::assertSame('', $factory->lastError());
-        static::assertTrue($io->hasOutputThatMatches('/available commands/i'));
-        static::assertFalse($io->hasOutputThatMatches('/\* Command only/i'));
-        foreach (array_keys($allSteps) as $name) {
-            ($name === EnvExampleStep::NAME)
-                ? static::assertFalse($io->hasOutputThatMatches("~{$name}~i"))
-                : static::assertTrue($io->hasOutputThatMatches("~{$name}~i"));
-        }
-
-        static::assertFalse($io->hasOutputThatMatches("~because excluded~i"));
-        static::assertTrue($io->hasOutputThatMatches("~is not included because skipped~i"));
-    }
-
-    /**
-     * @test
-     * @runInSeparateProcess
-     */
-    public function testListIncludeCustomSteps(): void
-    {
-        $flags = SelectedStepsFactory::MODE_LIST;
-
-        $allSteps = ComposerPlugin::defaultSteps();
-
-        $factory = new SelectedStepsFactory($flags);
-
-        require_once $this->fixturesPath() . '/TestStepOne.php';
-        require_once $this->fixturesPath() . '/TestStepTwo.php';
-
-        $config = $this->factoryConfig([
-            Config::COMMAND_STEPS => ['test-step-one' => TestStepOne::class],
-            Config::CUSTOM_STEPS => ['test-step-two' => TestStepTwo::class],
-        ]);
-        $io = new TestIo();
-
-        $locator = $this->factoryLocator($config, new Io($io));
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertSame([], $steps);
-        static::assertSame('', $factory->lastError());
-        static::assertTrue($io->hasOutputThatMatches('/test-step-one*/i'));
-        static::assertTrue($io->hasOutputThatMatches('/test class with a single line doc bloc/i'));
-        static::assertTrue($io->hasOutputThatMatches('/test-step-two/i'));
-        static::assertFalse($io->hasOutputThatMatches('/test-step-two\*/i'));
-        static::assertTrue($io->hasOutputThatMatches('/test class with a multi-line doc bloc/i'));
-        static::assertFalse($io->hasOutputThatMatches('/with a second line/i'));
-        static::assertFalse($io->hasOutputThatMatches('/and a third line after a space/i'));
-        static::assertTrue($io->hasOutputThatMatches('/\* Command only/i'));
-        foreach (array_keys($allSteps) as $name) {
-            static::assertTrue($io->hasOutputThatMatches("~{$name}~i"));
-        }
-    }
-
-    /**
-     * @test
-     */
-    public function testListIncludeErrors(): void
-    {
-        $flags = SelectedStepsFactory::MODE_LIST;
-
-        $factory = new SelectedStepsFactory($flags);
-
-        $config = $this->factoryConfig([
-            Config::CUSTOM_STEPS => ['test-step-invalid' => __CLASS__],
-        ]);
-        $io = new TestIo();
-
-        $locator = $this->factoryLocator($config, new Io($io));
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertSame([], $steps);
-        static::assertNotFalse(stripos($factory->lastError(), 'one invalid step'));
-        static::assertFalse($io->hasOutputThatMatches('/test-step-invalid/i'));
-        foreach (array_keys(ComposerPlugin::defaultSteps()) as $name) {
-            static::assertTrue($io->hasOutputThatMatches("~{$name}~i"));
-        }
-    }
-
-    /**
-     * @test
-     */
-    public function testListAllExcluded(): void
-    {
-        $flags = SelectedStepsFactory::MODE_LIST;
-
-        $allSteps = ComposerPlugin::defaultSteps();
-
-        $factory = new SelectedStepsFactory($flags);
-
-        $config = $this->factoryConfig([
-            Config::SKIP_STEPS => array_keys($allSteps),
-        ]);
-        $io = new TestIo();
-
-        $locator = $this->factoryLocator($config, new Io($io));
-        $composer = \Mockery::mock(Composer::class);
-
-        $steps = $factory->selectAndFactory($locator, $composer);
-
-        static::assertSame([], $steps);
-        static::assertSame('', $factory->lastError());
-        foreach (array_keys($allSteps) as $name) {
-            static::assertFalse($io->hasOutputThatMatches("~{$name}~i"));
-        }
-
-        static::assertTrue($io->hasOutputThatMatches("~are not included because excluded~i"));
-        static::assertFalse($io->hasOutputThatMatches("~are not included because skipped~i"));
-    }
-
-    /**
-     * @return list<array{string, string}>
-     */
-    public static function provideStepClasses(): array
-    {
-        return [
-            [CheckPathStep::NAME, CheckPathStep::class],
-            [ContentDevStep::NAME, ContentDevStep::class],
-            [DropinsStep::NAME, DropinsStep::class],
-            [EnvExampleStep::NAME, EnvExampleStep::class],
-            [FlushEnvCacheStep::NAME, FlushEnvCacheStep::class],
-            [IndexStep::NAME, IndexStep::class],
-            [MoveContentStep::NAME, MoveContentStep::class],
-            [WpCliCommandsStep::NAME, WpCliCommandsStep::class],
-            [WpCliConfigStep::NAME, WpCliConfigStep::class],
-            [WpConfigStep::NAME, WpConfigStep::class],
-        ];
+        self::$customSteps = [Config::CUSTOM_STEPS => ['test-step-two' => TestStepTwo::class]];
+        self::$commandSteps = [Config::COMMAND_STEPS => ['test-step-one' => TestStepOne::class]];
     }
 }

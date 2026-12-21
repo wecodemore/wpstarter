@@ -15,185 +15,189 @@ use Symfony\Component\Dotenv\Dotenv;
 
 /**
  * Handle WordPress related environment variables using Symfony Env component.
+ *
+ * phpcs:disable Syde.Classes.PropertyLimit
  */
 class WordPressEnvBridge
 {
     public const WP_CONSTANTS = [
-        'ABSPATH' => Filters::FILTER_STRING,
-        'ADMIN_COOKIE_PATH' => Filters::FILTER_STRING,
-        'ALLOW_SUBDIRECTORY_INSTALL' => Filters::FILTER_BOOL,
-        'ALLOW_UNFILTERED_UPLOADS' => Filters::FILTER_BOOL,
-        'ALTERNATE_WP_CRON' => Filters::FILTER_BOOL,
-        'AUTH_COOKIE' => Filters::FILTER_STRING,
-        'AUTH_KEY' => Filters::FILTER_RAW_STRING,
-        'AUTH_SALT' => Filters::FILTER_RAW_STRING,
-        'AUTOMATIC_UPDATER_DISABLED' => Filters::FILTER_BOOL,
-        'AUTOSAVE_INTERVAL' => Filters::FILTER_INT,
+        'ABSPATH' => FilterType::Path,
+        'ADMIN_COOKIE_PATH' => FilterType::Path,
+        'ALLOW_SUBDIRECTORY_INSTALL' => FilterType::Bool,
+        'ALLOW_UNFILTERED_UPLOADS' => FilterType::Bool,
+        'ALTERNATE_WP_CRON' => FilterType::Bool,
+        'AUTH_COOKIE' => FilterType::String,
+        'AUTH_KEY' => FilterType::RawString,
+        'AUTH_SALT' => FilterType::RawString,
+        'AUTOMATIC_UPDATER_DISABLED' => FilterType::Bool,
+        'AUTOSAVE_INTERVAL' => FilterType::Int,
 
-        'BACKGROUND_COLOR' => Filters::FILTER_STRING,
-        'BACKGROUND_IMAGE' => Filters::FILTER_STRING,
-        'BLOGUPLOADDIR' => Filters::FILTER_STRING,
-        'BLOG_ID_CURRENT_SITE' => Filters::FILTER_INT,
+        'BACKGROUND_COLOR' => FilterType::String,
+        'BACKGROUND_IMAGE' => FilterType::String,
+        'BLOGUPLOADDIR' => FilterType::Path,
+        'BLOG_ID_CURRENT_SITE' => FilterType::Int,
 
-        'COMPRESS_CSS' => Filters::FILTER_BOOL,
-        'COMPRESS_SCRIPTS' => Filters::FILTER_BOOL,
-        'CONCATENATE_SCRIPTS' => Filters::FILTER_BOOL,
-        'COOKIEHASH' => Filters::FILTER_STRING,
-        'COOKIEPATH' => Filters::FILTER_STRING,
-        'COOKIE_DOMAIN' => Filters::FILTER_STRING,
-        'CORE_UPGRADE_SKIP_NEW_BUNDLED' => Filters::FILTER_BOOL,
-        'CUSTOM_TAGS' => Filters::FILTER_STRING,
-        'CUSTOM_USER_META_TABLE' => Filters::FILTER_STRING,
-        'CUSTOM_USER_TABLE' => Filters::FILTER_STRING,
+        'COMPRESS_CSS' => FilterType::Bool,
+        'COMPRESS_SCRIPTS' => FilterType::Bool,
+        'CONCATENATE_SCRIPTS' => FilterType::Bool,
+        'COOKIEHASH' => FilterType::String,
+        'COOKIEPATH' => FilterType::Path,
+        'COOKIE_DOMAIN' => FilterType::Host,
+        'CORE_UPGRADE_SKIP_NEW_BUNDLED' => FilterType::Bool,
+        'CUSTOM_TAGS' => FilterType::String,
+        'CUSTOM_USER_META_TABLE' => FilterType::String,
+        'CUSTOM_USER_TABLE' => FilterType::String,
 
-        'DB_CHARSET' => Filters::FILTER_STRING,
-        'DB_COLLATE' => Filters::FILTER_STRING,
-        'DB_HOST' => Filters::FILTER_STRING,
-        'DB_NAME' => Filters::FILTER_STRING,
-        'DB_PASSWORD' => Filters::FILTER_RAW_STRING,
-        'DB_USER' => Filters::FILTER_STRING,
-        'DIEONDBERROR' => Filters::FILTER_BOOL,
-        'DISABLE_WP_CRON' => Filters::FILTER_BOOL,
-        'DISALLOW_FILE_EDIT' => Filters::FILTER_BOOL,
-        'DISALLOW_FILE_MODS' => Filters::FILTER_BOOL,
-        'DISALLOW_UNFILTERED_HTML' => Filters::FILTER_BOOL,
-        'DOMAIN_CURRENT_SITE' => Filters::FILTER_STRING,
-        'DO_NOT_UPGRADE_GLOBAL_TABLES' => Filters::FILTER_BOOL,
+        'DB_CHARSET' => FilterType::String,
+        'DB_COLLATE' => FilterType::String,
+        'DB_HOST' => FilterType::Host,
+        'DB_NAME' => FilterType::String,
+        'DB_PASSWORD' => FilterType::RawString,
+        'DB_USER' => FilterType::String,
+        'DIEONDBERROR' => FilterType::Bool,
+        'DISABLE_WP_CRON' => FilterType::Bool,
+        'DISALLOW_FILE_EDIT' => FilterType::Bool,
+        'DISALLOW_FILE_MODS' => FilterType::Bool,
+        'DISALLOW_UNFILTERED_HTML' => FilterType::Bool,
+        'DOMAIN_CURRENT_SITE' => FilterType::Host,
+        'DO_NOT_UPGRADE_GLOBAL_TABLES' => FilterType::Bool,
 
-        'EDIT_ANY_USER' => Filters::FILTER_BOOL,
-        'EMPTY_TRASH_DAYS' => Filters::FILTER_INT,
-        'ENFORCE_GZIP' => Filters::FILTER_BOOL,
-        'ERRORLOGFILE' => Filters::FILTER_STRING,
+        'EDIT_ANY_USER' => FilterType::Bool,
+        'EMPTY_TRASH_DAYS' => FilterType::Int,
+        'ENFORCE_GZIP' => FilterType::Bool,
+        'ERRORLOGFILE' => FilterType::Path,
 
-        'FORCE_SSL_ADMIN' => Filters::FILTER_BOOL,
-        'FORCE_SSL_LOGIN' => Filters::FILTER_BOOL,
-        'FS_CHMOD_DIR' => Filters::FILTER_OCTAL_MOD,
-        'FS_CHMOD_FILE' => Filters::FILTER_OCTAL_MOD,
-        'FS_CONNECT_TIMEOUT' => Filters::FILTER_INT,
-        'FS_METHOD' => Filters::FILTER_STRING,
-        'FS_TIMEOUT' => Filters::FILTER_INT,
-        'FTP_ASCII' => Filters::FILTER_INT,
-        'FTP_AUTOASCII' => Filters::FILTER_INT,
-        'FTP_BASE' => Filters::FILTER_STRING,
-        'FTP_BINARY' => Filters::FILTER_INT,
-        'FTP_CONTENT_DIR' => Filters::FILTER_STRING,
-        'FTP_FORCE' => Filters::FILTER_BOOL,
-        'FTP_HOST' => Filters::FILTER_STRING,
-        'FTP_LANG_DIR' => Filters::FILTER_STRING,
-        'FTP_PASS' => Filters::FILTER_RAW_STRING,
-        'FTP_PLUGIN_DIR' => Filters::FILTER_STRING,
-        'FTP_PRIKEY' => Filters::FILTER_STRING,
-        'FTP_PUBKEY' => Filters::FILTER_STRING,
-        'FTP_SSH' => Filters::FILTER_BOOL,
-        'FTP_SSL' => Filters::FILTER_BOOL,
-        'FTP_USER' => Filters::FILTER_STRING,
+        'FORCE_SSL_ADMIN' => FilterType::Bool,
+        'FORCE_SSL_LOGIN' => FilterType::Bool,
+        'FS_CHMOD_DIR' => FilterType::OctalMod,
+        'FS_CHMOD_FILE' => FilterType::OctalMod,
+        'FS_CONNECT_TIMEOUT' => FilterType::Int,
+        'FS_METHOD' => FilterType::String,
+        'FS_TIMEOUT' => FilterType::Int,
+        'FTP_ASCII' => FilterType::Int,
+        'FTP_AUTOASCII' => FilterType::Int,
+        'FTP_BASE' => FilterType::Path,
+        'FTP_BINARY' => FilterType::Int,
+        'FTP_CONTENT_DIR' => FilterType::Path,
+        'FTP_FORCE' => FilterType::Bool,
+        'FTP_HOST' => FilterType::Host,
+        'FTP_LANG_DIR' => FilterType::Path,
+        'FTP_PASS' => FilterType::RawString,
+        'FTP_PLUGIN_DIR' => FilterType::Path,
+        'FTP_PRIKEY' => FilterType::RawString,
+        'FTP_PUBKEY' => FilterType::RawString,
+        'FTP_SSH' => FilterType::Bool,
+        'FTP_SSL' => FilterType::Bool,
+        'FTP_USER' => FilterType::String,
 
-        'HEADER_IMAGE' => Filters::FILTER_STRING,
-        'HEADER_IMAGE_WIDTH' => Filters::FILTER_INT,
-        'HEADER_IMAGE_HEIGHT' => Filters::FILTER_INT,
-        'HEADER_TEXTCOLOR' => Filters::FILTER_STRING,
+        'HEADER_IMAGE' => FilterType::Url,
+        'HEADER_IMAGE_WIDTH' => FilterType::Int,
+        'HEADER_IMAGE_HEIGHT' => FilterType::Int,
+        'HEADER_TEXTCOLOR' => FilterType::String,
 
-        'IMAGE_EDIT_OVERWRITE' => Filters::FILTER_BOOL,
+        'IMAGE_EDIT_OVERWRITE' => FilterType::Bool,
 
-        'LANGDIR' => Filters::FILTER_STRING,
-        'LOGGED_IN_COOKIE' => Filters::FILTER_STRING,
-        'LOGGED_IN_KEY' => Filters::FILTER_RAW_STRING,
-        'LOGGED_IN_SALT' => Filters::FILTER_RAW_STRING,
+        'LANGDIR' => FilterType::Path,
+        'LOGGED_IN_COOKIE' => FilterType::String,
+        'LOGGED_IN_KEY' => FilterType::RawString,
+        'LOGGED_IN_SALT' => FilterType::RawString,
 
-        'MEDIA_TRASH' => Filters::FILTER_BOOL,
-        'MULTISITE' => Filters::FILTER_BOOL,
-        'MUPLUGINDIR' => Filters::FILTER_STRING,
-        'MU_BASE' => Filters::FILTER_STRING,
-        'MYSQL_CLIENT_FLAGS' => Filters::FILTER_INT,
-        'MYSQL_NEW_LINK' => Filters::FILTER_BOOL,
+        'MEDIA_TRASH' => FilterType::Bool,
+        'MULTISITE' => FilterType::Bool,
+        'MUPLUGINDIR' => FilterType::Path,
+        'MU_BASE' => FilterType::Path,
+        'MYSQL_CLIENT_FLAGS' => FilterType::Int,
+        'MYSQL_NEW_LINK' => FilterType::Bool,
 
-        'NOBLOGREDIRECT' => Filters::FILTER_STRING,
-        'NONCE_KEY' => Filters::FILTER_RAW_STRING,
-        'NONCE_SALT' => Filters::FILTER_RAW_STRING,
-        'NO_HEADER_TEXT' => Filters::FILTER_STRING,
+        'NOBLOGREDIRECT' => FilterType::String,
+        'NONCE_KEY' => FilterType::RawString,
+        'NONCE_SALT' => FilterType::RawString,
+        'NO_HEADER_TEXT' => FilterType::String,
 
-        'PASS_COOKIE' => Filters::FILTER_STRING,
-        'PATH_CURRENT_SITE' => Filters::FILTER_STRING,
-        'PCLZIP_ERROR_EXTERNAL' => Filters::FILTER_INT,
-        'PCLZIP_READ_BLOCK_SIZE' => Filters::FILTER_INT,
-        'PCLZIP_SEPARATOR' => Filters::FILTER_STRING,
-        'PCLZIP_TEMPORARY_DIR' => Filters::FILTER_STRING,
-        'PCLZIP_TEMPORARY_FILE_RATIO' => Filters::FILTER_FLOAT,
-        'PLUGINS_COOKIE_PATH' => Filters::FILTER_STRING,
-        'POST_BY_EMAIL' => Filters::FILTER_BOOL,
-        'PO_MAX_LINE_LEN' => Filters::FILTER_INT,
-        'PRIMARY_NETWORK_ID' => Filters::FILTER_INT,
+        'PASS_COOKIE' => FilterType::String,
+        'PATH_CURRENT_SITE' => FilterType::Path,
+        'PCLZIP_ERROR_EXTERNAL' => FilterType::Int,
+        'PCLZIP_READ_BLOCK_SIZE' => FilterType::Int,
+        'PCLZIP_SEPARATOR' => FilterType::String,
+        'PCLZIP_TEMPORARY_DIR' => FilterType::Path,
+        'PCLZIP_TEMPORARY_FILE_RATIO' => FilterType::Float,
+        'PLUGINS_COOKIE_PATH' => FilterType::Path,
+        'POST_BY_EMAIL' => FilterType::Bool,
+        'PO_MAX_LINE_LEN' => FilterType::Int,
+        'PRIMARY_NETWORK_ID' => FilterType::Int,
 
-        'RECOVERY_MODE_COOKIE' => Filters::FILTER_STRING,
-        'RECOVERY_MODE_EMAIL' => Filters::FILTER_STRING,
+        'RECOVERY_MODE_COOKIE' => FilterType::String,
+        'RECOVERY_MODE_EMAIL' => FilterType::String,
 
-        'SAVEQUERIES' => Filters::FILTER_BOOL,
-        'SCRIPT_DEBUG' => Filters::FILTER_BOOL,
-        'SECRET_KEY' => Filters::FILTER_RAW_STRING,
-        'SECRET_SALT' => Filters::FILTER_RAW_STRING,
-        'SECURE_AUTH_COOKIE' => Filters::FILTER_STRING,
-        'SECURE_AUTH_KEY' => Filters::FILTER_RAW_STRING,
-        'SECURE_AUTH_SALT' => Filters::FILTER_RAW_STRING,
-        'SHORTINIT' => Filters::FILTER_BOOL,
-        'SITECOOKIEPATH' => Filters::FILTER_STRING,
-        'SITE_ID_CURRENT_SITE' => Filters::FILTER_INT,
-        'SUBDOMAIN_INSTALL' => Filters::FILTER_BOOL,
+        'SAVEQUERIES' => FilterType::Bool,
+        'SCRIPT_DEBUG' => FilterType::Bool,
+        'SECRET_KEY' => FilterType::RawString,
+        'SECRET_SALT' => FilterType::RawString,
+        'SECURE_AUTH_COOKIE' => FilterType::String,
+        'SECURE_AUTH_KEY' => FilterType::RawString,
+        'SECURE_AUTH_SALT' => FilterType::RawString,
+        'SHORTINIT' => FilterType::Bool,
+        'SITECOOKIEPATH' => FilterType::Path,
+        'SITE_ID_CURRENT_SITE' => FilterType::Int,
+        'SUBDOMAIN_INSTALL' => FilterType::Bool,
         'SUNRISE' => null,
 
-        'TEST_COOKIE' => Filters::FILTER_STRING,
+        'TEST_COOKIE' => FilterType::String,
 
-        'UPLOADBLOGSDIR' => Filters::FILTER_STRING,
-        'UPLOADS' => Filters::FILTER_STRING,
-        'USER_COOKIE' => Filters::FILTER_STRING,
+        'UPLOADBLOGSDIR' => FilterType::Path,
+        'UPLOADS' => FilterType::Path,
+        'USER_COOKIE' => FilterType::String,
 
-        'VHOST' => Filters::FILTER_STRING,
+        'VHOST' => FilterType::Host,
 
-        'WP_ACCESSIBLE_HOSTS' => Filters::FILTER_STRING,
-        'WP_ALLOW_MULTISITE' => Filters::FILTER_BOOL,
-        'WP_ALLOW_REPAIR' => Filters::FILTER_BOOL,
-        'WP_AUTO_UPDATE_CORE' => Filters::FILTER_STRING_OR_BOOL,
-        'WP_CACHE' => Filters::FILTER_BOOL,
-        'WP_CONTENT_DIR' => Filters::FILTER_STRING,
-        'WP_CONTENT_URL' => Filters::FILTER_STRING,
-        'WP_CRON_LOCK_TIMEOUT' => Filters::FILTER_INT,
-        'WP_DEBUG' => Filters::FILTER_BOOL,
-        'WP_DEBUG_DISPLAY' => Filters::FILTER_BOOL,
-        'WP_DEBUG_LOG' => Filters::FILTER_STRING_OR_BOOL,
-        'WP_DEFAULT_THEME' => Filters::FILTER_STRING,
-        'WP_DEVELOPMENT_MODE' => Filters::FILTER_STRING,
-        'WP_DISABLE_FATAL_ERROR_HANDLER' => Filters::FILTER_BOOL,
-        'WP_FEATURE_BETTER_PASSWORDS' => Filters::FILTER_BOOL,
-        'WP_HOME' => Filters::FILTER_STRING,
-        'WP_HTTP_BLOCK_EXTERNAL' => Filters::FILTER_BOOL,
-        'WP_JSON_SERIALIZE_COMPATIBLE' => Filters::FILTER_BOOL,
-        'WP_LANG_DIR' => Filters::FILTER_STRING,
-        'WP_LOAD_IMPORTERS' => Filters::FILTER_BOOL,
-        'WP_LOCAL_DEV' => Filters::FILTER_BOOL,
-        'WP_MAIL_INTERVAL' => Filters::FILTER_INT,
-        'WP_MAX_MEMORY_LIMIT' => Filters::FILTER_STRING,
-        'WP_MEMORY_LIMIT' => Filters::FILTER_STRING,
-        'WP_PLUGIN_DIR' => Filters::FILTER_STRING,
-        'WP_PLUGIN_URL' => Filters::FILTER_STRING,
-        'WP_POST_REVISIONS' => Filters::FILTER_INT_OR_BOOL,
-        'WP_PROXY_BYPASS_HOSTS' => Filters::FILTER_STRING,
-        'WP_PROXY_HOST' => Filters::FILTER_STRING,
-        'WP_PROXY_PASSWORD' => Filters::FILTER_RAW_STRING,
-        'WP_PROXY_PORT' => Filters::FILTER_INT,
-        'WP_PROXY_USERNAME' => Filters::FILTER_STRING,
-        'WP_SITEURL' => Filters::FILTER_STRING,
-        'WP_TEMP_DIR' => Filters::FILTER_STRING,
-        'WP_TEMPLATE_PART_AREA_FOOTER' => Filters::FILTER_STRING,
-        'WP_TEMPLATE_PART_AREA_HEADER' => Filters::FILTER_STRING,
-        'WP_TEMPLATE_PART_AREA_SIDEBAR' => Filters::FILTER_STRING,
-        'WP_TEMPLATE_PART_AREA_UNCATEGORIZED' => Filters::FILTER_STRING,
-        'WP_USE_EXT_MYSQL' => Filters::FILTER_BOOL,
-        'WP_USE_THEMES' => Filters::FILTER_BOOL,
+        'WP_ACCESSIBLE_HOSTS' => FilterType::String,
+        'WP_ALLOW_MULTISITE' => FilterType::Bool,
+        'WP_ALLOW_REPAIR' => FilterType::Bool,
+        'WP_AUTO_UPDATE_CORE' => FilterType::StringOrBool,
+        'WP_CACHE' => FilterType::Bool,
+        'WP_CONTENT_DIR' => FilterType::Path,
+        'WP_CONTENT_URL' => FilterType::Url,
+        'WP_CRON_LOCK_TIMEOUT' => FilterType::Int,
+        'WP_DEBUG' => FilterType::Bool,
+        'WP_DEBUG_DISPLAY' => FilterType::Bool,
+        'WP_DEBUG_LOG' => FilterType::StringOrBool,
+        'WP_DEFAULT_THEME' => FilterType::String,
+        'WP_DEVELOPMENT_MODE' => FilterType::String,
+        'WP_DISABLE_FATAL_ERROR_HANDLER' => FilterType::Bool,
+        'WP_FEATURE_BETTER_PASSWORDS' => FilterType::Bool,
+        'WP_HOME' => FilterType::Url,
+        'WP_HTTP_BLOCK_EXTERNAL' => FilterType::Bool,
+        'WP_JSON_SERIALIZE_COMPATIBLE' => FilterType::Bool,
+        'WP_LANG_DIR' => FilterType::Path,
+        'WP_LOAD_IMPORTERS' => FilterType::Bool,
+        'WP_LOCAL_DEV' => FilterType::Bool,
+        'WP_MAIL_INTERVAL' => FilterType::Int,
+        'WP_MAX_MEMORY_LIMIT' => FilterType::String,
+        'WP_MEMORY_LIMIT' => FilterType::String,
+        'WP_PLUGIN_DIR' => FilterType::Path,
+        'WP_PLUGIN_URL' => FilterType::Url,
+        'WP_POST_REVISIONS' => FilterType::IntOrBool,
+        'WP_PROXY_BYPASS_HOSTS' => FilterType::String,
+        'WP_PROXY_HOST' => FilterType::Host,
+        'WP_PROXY_PASSWORD' => FilterType::RawString,
+        'WP_PROXY_PORT' => FilterType::Int,
+        'WP_PROXY_USERNAME' => FilterType::String,
+        'WP_SITEURL' => FilterType::Url,
+        'WP_SPECULATIVE_LOADING_DEFAULT_EAGERNESS' => FilterType::String,
+        'WP_SPECULATIVE_LOADING_DEFAULT_MODE' => FilterType::String,
+        'WP_TEMP_DIR' => FilterType::Path,
+        'WP_TEMPLATE_PART_AREA_FOOTER' => FilterType::String,
+        'WP_TEMPLATE_PART_AREA_HEADER' => FilterType::String,
+        'WP_TEMPLATE_PART_AREA_SIDEBAR' => FilterType::String,
+        'WP_TEMPLATE_PART_AREA_UNCATEGORIZED' => FilterType::String,
+        'WP_USE_EXT_MYSQL' => FilterType::Bool,
+        'WP_USE_THEMES' => FilterType::Bool,
 
-        'WPLANG' => Filters::FILTER_STRING,
-        'WPMU_ACCEL_REDIRECT' => Filters::FILTER_BOOL,
-        'WPMU_PLUGIN_DIR' => Filters::FILTER_STRING,
-        'WPMU_PLUGIN_URL' => Filters::FILTER_STRING,
-        'WPMU_SENDFILE' => Filters::FILTER_BOOL,
+        'WPLANG' => FilterType::String,
+        'WPMU_ACCEL_REDIRECT' => FilterType::Bool,
+        'WPMU_PLUGIN_DIR' => FilterType::Path,
+        'WPMU_PLUGIN_URL' => FilterType::Url,
+        'WPMU_SENDFILE' => FilterType::Bool,
     ];
 
     public const CACHE_DUMP_FILE = '/.env.cached.php';
@@ -206,13 +210,13 @@ class WordPressEnvBridge
     public const WPDB_EXISTS_VAR_NAME = 'WPDB_EXISTS';
 
     public const WP_STARTER_VARS = [
-        self::CUSTOM_ENV_TO_CONST_VAR_NAME => Filters::FILTER_STRING,
-        self::DB_TABLE_PREFIX_VAR_NAME => Filters::FILTER_TABLE_PREFIX,
-        self::WP_ADMIN_COLOR_VAR_NAME => Filters::FILTER_STRING,
-        self::WP_FORCE_SSL_FORWARDED_PROTO_VAR_NAME => Filters::FILTER_BOOL,
-        self::WP_INSTALLED_VAR_NAME => Filters::FILTER_BOOL,
-        self::WPDB_ENV_VALID_VAR_NAME => Filters::FILTER_BOOL,
-        self::WPDB_EXISTS_VAR_NAME => Filters::FILTER_BOOL,
+        self::CUSTOM_ENV_TO_CONST_VAR_NAME => FilterType::String,
+        self::DB_TABLE_PREFIX_VAR_NAME => FilterType::TablePrefix,
+        self::WP_ADMIN_COLOR_VAR_NAME => FilterType::String,
+        self::WP_FORCE_SSL_FORWARDED_PROTO_VAR_NAME => FilterType::Bool,
+        self::WP_INSTALLED_VAR_NAME => FilterType::Bool,
+        self::WPDB_ENV_VALID_VAR_NAME => FilterType::Bool,
+        self::WPDB_EXISTS_VAR_NAME => FilterType::Bool,
     ];
 
     public const WP_STARTER_ENV_VARS = [
@@ -246,55 +250,44 @@ class WordPressEnvBridge
         'public' => 'production',
     ];
 
-    /**
-     * @var Dotenv|null
-     */
-    private static $defaultDotEnv;
+    private static ?Dotenv $defaultDotEnv = null;
+
+    /** @var list<non-empty-string>|null */
+    private static ?array $loadedVars = null;
+
+    /** @var array<string, array{string, bool|int|float|string|null}> */
+    private static array $cache = [];
+
+    /** @var array<string, true> */
+    private static array $writtenVars = [];
+
+    private readonly Filters $filters;
+    private readonly string $envType;
+    private readonly string $wpEnvType;
+    private readonly bool $wordPressSetup;
+
+    /** @var array<string, FilterType> */
+    private array $customFiltersConfig = [];
+
+    /** @var list<string> */
+    private array $definedConstants = [];
 
     /**
-     * @var array<string, int|bool>|null
+     * @return WordPressEnvBridge
      */
-    private static $loadedVars;
+    public static function new(): WordPressEnvBridge
+    {
+        return new self(null, false);
+    }
 
     /**
-     * @var array<string, array{string, bool|int|float|string|null}>
+     * @param Dotenv $dotenv
+     * @return WordPressEnvBridge
      */
-    private static $cache = [];
-
-    /**
-     * @var null|Dotenv
-     */
-    private $dotenv;
-
-    /**
-     * @var Filters|null
-     */
-    private $filters;
-
-    /**
-     * @var bool
-     */
-    private $fromCache = false;
-
-    /**
-     * @var array<string, string>
-     */
-    private $customFiltersConfig = [];
-
-    /**
-     * @var list<string>
-     */
-    private $definedConstants = [];
-
-    /**
-     * @var string|null
-     */
-    private $envType;
-
-    /**
-     * @var bool
-     */
-    private $wordPressSetup = false;
+    public static function newWithDotEnv(Dotenv $dotenv): WordPressEnvBridge
+    {
+        return new self($dotenv, false);
+    }
 
     /**
      * @param string $file
@@ -303,12 +296,14 @@ class WordPressEnvBridge
     public static function buildFromCacheDump(string $file): WordPressEnvBridge
     {
         if (file_exists($file)) {
+            /** @var array<string, array{string, bool|int|float|string|null}>|null $cached */
             $cached = @include $file;
-            $cached and self::$cache = $cached;
+            if (is_array($cached)) {
+                self::$cache = $cached;
+            }
         }
 
-        $instance = new self();
-        $instance->fromCache = !empty($cached);
+        $instance = new self(null, isset($cached) && ($cached !== []));
 
         return $instance;
     }
@@ -316,13 +311,30 @@ class WordPressEnvBridge
     /**
      * Symfony stores a variable with the keys of variables it loads.
      *
-     * @return array
+     * @return list<non-empty-string>
      */
     public static function loadedVars(): array
     {
-        if (self::$loadedVars === null) {
-            self::$loadedVars = array_flip(explode(',', (getenv('SYMFONY_DOTENV_VARS') ?: '')));
-            unset(self::$loadedVars['']);
+        if (self::$loadedVars !== null) {
+            return self::$loadedVars;
+        }
+
+        self::$loadedVars = [];
+        $loadedVarNamesStr = $_ENV['SYMFONY_DOTENV_VARS']
+            ?? $_SERVER['SYMFONY_DOTENV_VARS']
+            ?? null;
+        if (!is_string($loadedVarNamesStr)) {
+            $loadedVarNamesStr = getenv('SYMFONY_DOTENV_VARS');
+        }
+        $loadedVarNames = explode(',', (is_string($loadedVarNamesStr) ? $loadedVarNamesStr : ''));
+        foreach ($loadedVarNames as $loadedVarName) {
+            $loadedVarSafeName = trim($loadedVarName);
+            if (
+                ($loadedVarSafeName !== '')
+                && !in_array($loadedVarSafeName, self::$loadedVars, true)
+            ) {
+                self::$loadedVars[] = $loadedVarSafeName;
+            }
         }
 
         return self::$loadedVars;
@@ -330,15 +342,17 @@ class WordPressEnvBridge
 
     /**
      * @param Dotenv|null $dotenv
+     * @param bool $fromCache
      */
-    public function __construct(?Dotenv $dotenv = null)
-    {
-        $this->dotenv = $dotenv;
+    private function __construct(
+        private readonly ?Dotenv $dotenv,
+        private readonly bool $fromCache,
+    ) {
     }
 
     /**
-     * @param string $file Environment file path relative to `$path`
-     * @param string|null $path Environment file path
+     * @param string $file
+     * @param string|null $path
      * @return void
      */
     public function load(string $file = '.env', ?string $path = null): void
@@ -351,7 +365,7 @@ class WordPressEnvBridge
      */
     public function determineEnvType(): string
     {
-        if ($this->envType) {
+        if (isset($this->envType)) {
             return $this->envType;
         }
 
@@ -359,7 +373,7 @@ class WordPressEnvBridge
 
         foreach (self::WP_STARTER_ENV_VARS as $var) {
             $envByVar = $this->read($var);
-            if ($envByVar && is_string($envByVar)) {
+            if (is_string($envByVar) && ($envByVar !== '')) {
                 $envType = strtolower($envByVar);
                 break;
             }
@@ -371,13 +385,48 @@ class WordPressEnvBridge
     }
 
     /**
+     * @return string
+     */
+    public function determineWpEnvType(): string
+    {
+        if (isset($this->wpEnvType)) {
+            return $this->wpEnvType;
+        }
+
+        $baseType = null;
+        $rawWpEnv = $this->read('WP_ENVIRONMENT_TYPE');
+        if (is_string($rawWpEnv) && ($rawWpEnv !== '')) {
+            $baseType = strtolower($rawWpEnv);
+        }
+        $baseType ??= $this->determineEnvType();
+
+        $envTypeWp = self::ENV_TYPES[$baseType] ?? null;
+        if ($envTypeWp !== null) {
+            $this->wpEnvType = $envTypeWp;
+
+            return $this->wpEnvType;
+        }
+
+        foreach (self::ENV_TYPES as $envTypeName => $envTypeMapped) {
+            if (preg_match("~(?:^|[^a-z]+){$envTypeName}(?:[^a-z]+|$)~", $baseType) === 1) {
+                $this->wpEnvType = $envTypeMapped;
+
+                return $this->wpEnvType;
+            }
+        }
+
+        $this->wpEnvType = 'production';
+
+        return $this->wpEnvType;
+    }
+
+    /**
      * @param string $path
      * @return void
      */
     public function loadFile(string $path): void
     {
-        $loaded = $_ENV['WPSTARTER_ENV_LOADED'] ?? $_SERVER['WPSTARTER_ENV_LOADED'] ?? null;
-        if ($loaded !== null) {
+        if (self::isEnvLoaded()) {
             self::$loadedVars = [];
 
             return;
@@ -388,10 +437,20 @@ class WordPressEnvBridge
         }
 
         $path = $this->fullpathFor('', $path);
-        if ($path) {
-            $this->dotenv()->load($path);
+        if ($path !== '') {
+            $this->dotEnv()->load($path);
             self::loadedVars();
         }
+    }
+
+    /**
+     * @return bool
+     */
+    private static function isEnvLoaded(): bool
+    {
+        $loaded = $_ENV['WPSTARTER_ENV_LOADED'] ?? $_SERVER['WPSTARTER_ENV_LOADED'] ?? null;
+
+        return $loaded !== null;
     }
 
     /**
@@ -407,18 +466,28 @@ class WordPressEnvBridge
             return;
         }
 
+        // With "WPSTARTER_ENV_LOADED", no env file is loaded, environment-specific ones included.
+        if (self::isEnvLoaded()) {
+            return;
+        }
+
         $fullpath = $this->fullpathFor($file, $path);
-        if (!$fullpath) {
+        if ($fullpath === '') {
             return;
         }
 
         $contents = @file_get_contents($fullpath);
         /** @var array<string, string> $values */
-        $values = $contents ? $this->dotenv()->parse($contents, $fullpath) : [];
+        $values = (is_string($contents) && ($contents !== ''))
+            ? $this->dotEnv()->parse($contents, $fullpath)
+            : [];
         foreach ($values as $name => $value) {
-            if ($this->isWritable($name)) {
-                $this->write($name, $value);
-                self::$loadedVars[$name] = true;
+            if (($name === '') || !$this->isWritable($name)) {
+                continue;
+            }
+            $this->write($name, $value);
+            if (!$this->isLoadedVar($name)) {
+                self::$loadedVars[] = $name;
             }
         }
     }
@@ -437,20 +506,18 @@ class WordPressEnvBridge
      */
     public function hasCachedValues(): bool
     {
-        return $this->fromCache && self::$cache;
+        return $this->fromCache && (self::$cache !== []);
     }
 
     /**
      * @param string $name
-     * @return mixed
+     * @return bool|int|float|string|null
      *
      * phpcs:disable Generic.Metrics.CyclomaticComplexity
-     * phpcs:disable Inpsyde.CodeQuality.ReturnTypeDeclaration
      */
-    public function read(string $name)
+    public function read(string $name): bool|int|float|string|null
     {
         // phpcs:enable Generic.Metrics.CyclomaticComplexity
-        // phpcs:enable Inpsyde.CodeQuality.ReturnTypeDeclaration
 
         $cached = self::$cache[$name] ?? null;
         if ($cached !== null) {
@@ -462,37 +529,20 @@ class WordPressEnvBridge
         }
 
         // We don't check $_SERVER for keys starting with 'HTTP_' because clients can write there.
-        $serverSafe = strpos($name, 'HTTP_') !== 0;
+        $serverSafe = !str_starts_with(strtoupper($name), 'HTTP_');
 
         // We consider anything not loaded by Symfony Dot Env as "actual" environment, and because
         // of thread safety issues, we don't use getenv() for those "actual" environment variables.
-        $loadedVar = self::$loadedVars && $this->isLoadedVar($name);
+        $hasLoadedVars = (self::$loadedVars !== null) && (self::$loadedVars !== []);
+        $loadedVar = $hasLoadedVars && $this->isLoadedVar($name);
 
-        $readGetEnv = false;
-        switch (true) {
-            case ($loadedVar && $serverSafe):
-                // Both $_SERVER and getenv() are ok.
-                $value = $_ENV[$name] ?? $_SERVER[$name] ?? null;
-                $readGetEnv = true;
-                break;
-            case ($loadedVar && !$serverSafe):
-                // $_SERVER is not ok, getenv() is.
-                $value = $_ENV[$name] ?? null;
-                $readGetEnv = true;
-                break;
-            case ($serverSafe):
-                // $_SERVER is ok, getenv() is not.
-                $value = $_ENV[$name] ?? $_SERVER[$name] ?? null;
-                break;
-            default:
-                // Neither $_SERVER nor getenv() are ok.
-                $value = $_ENV[$name] ?? null;
-                break;
-        }
+        $value = $_ENV[$name] ?? ($serverSafe ? ($_SERVER[$name] ?? null) : null);
 
-        if (($value === null) && $readGetEnv) {
+        if (($value === null) && $loadedVar) {
             $value = getenv($name);
-            ($value === false) and $value = null;
+            if ($value === false) {
+                $value = null;
+            }
         }
 
         // Superglobals can contain anything, but environment variables must be strings.
@@ -500,12 +550,14 @@ class WordPressEnvBridge
         // `is_scalar()` also discards null, and that is fine because we want to return null if
         // that's the value we got here.
 
-        return is_scalar($value) ? $this->maybeFilterThenCache($name, (string)$value) : null;
+        return is_scalar($value) ? $this->maybeFilterThenCache($name, (string) $value) : null;
     }
 
     /**
      * @param string ...$names
-     * @return array
+     * @return array<string, mixed>
+     *
+     * @no-named-arguments
      */
     public function readMany(string ...$names): array
     {
@@ -522,7 +574,7 @@ class WordPressEnvBridge
      * @param string $value
      * @return void
      */
-    public function write(string $name, string $value): void
+    public function write(string $name, #[\SensitiveParameter] string $value): void
     {
         if (!$this->isWritable($name)) {
             throw new \BadMethodCallException("{$name} is not a writable ENV var.");
@@ -530,7 +582,10 @@ class WordPressEnvBridge
 
         putenv("{$name}={$value}");
         $_ENV[$name] = $value;
-        (strpos($name, 'HTTP_') !== 0) and $_SERVER[$name] = $value;
+        if (!str_starts_with(strtoupper($name), 'HTTP_')) {
+            $_SERVER[$name] = $value;
+        }
+        self::$writtenVars[$name] = true;
 
         $this->maybeFilterThenCache($name, $value);
     }
@@ -541,20 +596,12 @@ class WordPressEnvBridge
      */
     public function dumpCached(string $file): bool
     {
-        if ($this->fromCache) {
+        $symfonyLoaded = $this->loadSymfonyVarsForCache();
+        if ($symfonyLoaded === null) {
             return false;
         }
 
-        // Make sure cached env contains all loaded vars.
-        $symfonyLoaded = '';
-        if (self::$loadedVars) {
-            foreach (array_keys(self::$loadedVars) as $key) {
-                $symfonyLoaded .= $symfonyLoaded ? ",{$key}" : $key;
-                $this->read($key);
-            }
-        }
-
-        if (!static::$cache) {
+        if (self::$cache === []) {
             return false;
         }
 
@@ -562,38 +609,34 @@ class WordPressEnvBridge
 
         // Store the loaded vars keys in SYMFONY_DOTENV_VARS var so that self::loadedVars() on
         // the cached instance will work.
-        $symfonyLoaded and $content .= "putenv('SYMFONY_DOTENV_VARS={$symfonyLoaded}');\n\n";
+        if ($symfonyLoaded !== '') {
+            $content .= $this->dumpEnvVar('SYMFONY_DOTENV_VARS', $symfonyLoaded) . "\n";
+        }
 
-        foreach (self::$cache as $key => list($value, $filtered)) {
-            $slashed = str_replace("'", "\'", $value);
+        foreach (self::$cache as $key => [$value, $filtered]) {
             // For defined constants, dump the `define` with filtered value, if any.
             if (
                 in_array($key, $this->definedConstants, true)
                 || array_key_exists($key, self::WP_CONSTANTS)
             ) {
-                $define = $value !== $filtered
-                    ? var_export($filtered, true) // phpcs:ignore
-                    : "'{$slashed}'";
-                $content .= "define('{$key}', {$define});\n";
+                $content .= $this->dumpDefine($key, ($value !== $filtered) ? $filtered : $value);
             }
 
-            // For actual environment values, do noting.
-            if (!self::$loadedVars || !array_key_exists($key, self::$loadedVars)) {
+            // For actual environment values, do nothing.
+            if (((self::$loadedVars ?? []) === []) || !$this->isLoadedVar($key)) {
                 $content .= "\n";
                 continue;
             }
 
             // For env loaded from file, dump the variable definition.
-            $content .= "putenv('{$key}={$slashed}');\n";
-            $content .= "\$_ENV['{$key}'] = '{$slashed}';\n";
-            (strpos($key, 'HTTP_') !== 0) and $content .= "\$_SERVER['{$key}'] = '{$slashed}';\n\n";
+            $content .= $this->dumpEnvVar($key, $value) . "\n";
         }
 
-        $content .= sprintf("return %s;\n", var_export(static::$cache, true)); // phpcs:ignore
+        $content .= sprintf("return %s;\n", var_export(self::$cache, true)); // phpcs:ignore
 
         $success = @file_put_contents($file, $content);
 
-        return (bool)$success;
+        return (bool) $success;
     }
 
     /**
@@ -601,6 +644,7 @@ class WordPressEnvBridge
      */
     public function setupConstants(): void
     {
+        /** @var bool $done */
         static $done;
         if ($done) {
             return;
@@ -609,21 +653,32 @@ class WordPressEnvBridge
         $done = true;
         $names = $this->setupEnvConstants();
         foreach (array_keys(self::WP_CONSTANTS) as $key) {
-            $this->defineConstantFromVar($key) and $names[] = $key;
+            if ($this->defineConstantFromVar($key)) {
+                $names[] = $key;
+            }
         }
 
-        $customVarsToSetStr = (string)$this->read(self::CUSTOM_ENV_TO_CONST_VAR_NAME);
+        $customVarsToSetRaw = $this->read(self::CUSTOM_ENV_TO_CONST_VAR_NAME);
+        $customVarsToSetStr = is_string($customVarsToSetRaw) ? $customVarsToSetRaw : '';
         $customVarsToSet = explode(',', $customVarsToSetStr);
         foreach ($customVarsToSet as $customVarToSetStr) {
-            $varData = explode(':', $customVarToSetStr ? trim($customVarToSetStr) : '', 2);
-            $varName = $varData[0] ?? null;
-            if (!$varName) {
+            $varData = explode(':', trim($customVarToSetStr), 2);
+            $varName = $varData[0];
+            if ($varName === '') {
                 continue;
             }
 
             $varFilter = Filters::resolveFilterName($varData[1] ?? '');
-            $varFilter and $this->customFiltersConfig[$varName] = $varFilter;
-            $this->defineConstantFromVar($varName) and $names[] = $varName;
+            if ($varFilter !== null) {
+                $this->customFiltersConfig[$varName] = $varFilter;
+                $cached = self::$cache[$varName] ?? null;
+                if ($cached !== null) {
+                    $this->maybeFilterThenCache($varName, $cached[0]);
+                }
+            }
+            if ($this->defineConstantFromVar($varName)) {
+                $names[] = $varName;
+            }
         }
 
         $this->definedConstants = $names;
@@ -643,7 +698,7 @@ class WordPressEnvBridge
             $names[] = 'WP_ENV';
         }
         if (!defined('WP_ENVIRONMENT_TYPE')) {
-            define('WP_ENVIRONMENT_TYPE', $this->determineWpEnvType($envType));
+            define('WP_ENVIRONMENT_TYPE', $this->determineWpEnvType());
             $names[] = 'WP_ENVIRONMENT_TYPE';
         }
 
@@ -655,7 +710,67 @@ class WordPressEnvBridge
      */
     public function isWpSetup(): bool
     {
-        return $this->wordPressSetup;
+        return isset($this->wordPressSetup) && $this->wordPressSetup;
+    }
+
+    /**
+     * @return string|null
+     */
+    private function loadSymfonyVarsForCache(): ?string
+    {
+        if ($this->fromCache) {
+            return null;
+        }
+
+        // Make sure cached env contains all loaded vars.
+        $symfonyLoaded = '';
+        $toLoad = self::$loadedVars ?? [];
+        foreach ($toLoad as $key) {
+            $symfonyLoaded .= ($symfonyLoaded === '') ? $key : ",{$key}";
+            $this->read($key);
+        }
+
+        return $symfonyLoaded;
+    }
+
+    /**
+     * @param string $name
+     * @param bool|int|float|string|null $value
+     * @return string
+     */
+    private function dumpDefine(string $name, bool|int|float|string|null $value): string
+    {
+        // WP_ENV and WP_ENVIRONMENT_TYPE constants are not the raw env values (they are
+        // lowercased and mapped by `setupEnvConstants()`), so dump the actual constants.
+        if (in_array($name, self::WP_STARTER_ENV_VARS, true)) {
+            if (!defined($name)) {
+                return '';
+            }
+            $value = constant($name);
+        }
+
+        $nameExported = var_export($name, true); // phpcs:ignore
+        $valueExported = var_export($value, true); // phpcs:ignore
+
+        return "define({$nameExported}, {$valueExported});\n";
+    }
+
+    /**
+     * @param string $name
+     * @param string $value
+     * @return string
+     */
+    private function dumpEnvVar(string $name, string $value): string
+    {
+        $nameExported = var_export($name, true); // phpcs:ignore
+        $valueExported = var_export($value, true); // phpcs:ignore
+        $code = sprintf("putenv(%s);\n", var_export("{$name}={$value}", true)); // phpcs:ignore
+        $code .= "\$_ENV[{$nameExported}] = {$valueExported};\n";
+        if (!str_starts_with(strtoupper($name), 'HTTP_')) {
+            $code .= "\$_SERVER[{$nameExported}] = {$valueExported};\n";
+        }
+
+        return $code;
     }
 
     /**
@@ -664,22 +779,20 @@ class WordPressEnvBridge
      */
     private function isLoadedVar(string $name): bool
     {
-        return array_key_exists($name, self::loadedVars());
+        return in_array($name, self::loadedVars(), true);
     }
 
     /**
      * @param string $name
      * @param string $value
-     * @return int|float|bool|string|null
-     *
-     * @psalm-assert Filters $this->filters
-     * phpcs:disable Inpsyde.CodeQuality.ReturnTypeDeclaration
+     * @return bool|int|float|string|null
      */
-    private function maybeFilterThenCache(string $name, string $value)
-    {
-        // phpcs:enable Inpsyde.CodeQuality.ReturnTypeDeclaration
+    private function maybeFilterThenCache(
+        string $name,
+        #[\SensitiveParameter] string $value
+    ): bool|int|float|string|null {
 
-        $filter = in_array($name, self::WP_STARTER_ENV_VARS, true) ? Filters::FILTER_STRING : null;
+        $filter = in_array($name, self::WP_STARTER_ENV_VARS, true) ? FilterType::String : null;
 
         $filter = $filter
             ?? self::WP_CONSTANTS[$name]
@@ -687,13 +800,13 @@ class WordPressEnvBridge
             ?? $this->customFiltersConfig[$name]
             ?? null;
 
-        if (!$filter) {
+        if ($filter === null) {
             self::$cache[$name] = [$value, $value];
 
             return $value;
         }
 
-        $this->filters or $this->filters = new Filters();
+        $this->filters ??= new Filters();
         $filtered = $this->filters->filter($filter, $value);
         self::$cache[$name] = [$value, $filtered];
 
@@ -702,7 +815,7 @@ class WordPressEnvBridge
 
     /**
      * @param string $name
-     * @return bool True if a constant has been defined.
+     * @return bool
      */
     private function defineConstantFromVar(string $name): bool
     {
@@ -718,37 +831,12 @@ class WordPressEnvBridge
     }
 
     /**
-     * @param string $envType
-     * @return string
-     */
-    private function determineWpEnvType(string $envType): string
-    {
-        $rawWpEnv = $this->read('WP_ENVIRONMENT_TYPE');
-        if ($rawWpEnv && is_string($rawWpEnv)) {
-            $envType = strtolower($rawWpEnv);
-        }
-
-        $envTypeWp = self::ENV_TYPES[$envType] ?? null;
-        if ($envTypeWp) {
-            return $envTypeWp;
-        }
-
-        foreach (self::ENV_TYPES as $envTypeName => $envTypeMapped) {
-            if (preg_match("~(?:^|[^a-z]+){$envTypeName}(?:[^a-z]+|$)~", $envType)) {
-                return $envTypeMapped;
-            }
-        }
-
-        return 'production';
-    }
-
-    /**
      * @param string $name
      * @return bool
      */
     private function isWritable(string $name): bool
     {
-        return !$this->has($name) || $this->isLoadedVar($name);
+        return isset(self::$writtenVars[$name]) || !$this->has($name) || $this->isLoadedVar($name);
     }
 
     /**
@@ -758,10 +846,9 @@ class WordPressEnvBridge
      */
     private function fullpathFor(string $filename, ?string $basePath = null): string
     {
-        $basePath === null and $basePath = getcwd();
-
-        $fullpath = realpath(rtrim(rtrim((string)$basePath, '\\/') . "/{$filename}", '\\/'));
-        if (!$fullpath || !is_file($fullpath) || !is_readable($fullpath)) {
+        $basePath ??= getcwd();
+        $fullpath = realpath(rtrim(rtrim((string) $basePath, '\\/') . "/{$filename}", '\\/'));
+        if (($fullpath === false) || !is_file($fullpath) || !is_readable($fullpath)) {
             return '';
         }
 
@@ -774,12 +861,9 @@ class WordPressEnvBridge
     private function dotEnv(): Dotenv
     {
         $dotEnv = $this->dotenv ?? self::$defaultDotEnv;
-        if (!$dotEnv) {
+        if ($dotEnv === null) {
             self::$defaultDotEnv = new Dotenv();
-            /** @psalm-suppress RedundantCondition */
-            if (is_callable([self::$defaultDotEnv, 'usePutenv'])) {
-                self::$defaultDotEnv->usePutenv(true);
-            }
+            self::$defaultDotEnv->usePutenv(true);
             $dotEnv = self::$defaultDotEnv;
         }
 

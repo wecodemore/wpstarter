@@ -11,162 +11,215 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Tests\Unit\Config;
 
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Config\Result;
+use WeCodeMore\WpStarter\Config\Validator;
 use WeCodeMore\WpStarter\Tests\TestCase;
 
+#[CoversClass(Config::class)]
 class ConfigTest extends TestCase
 {
-    /**
-     * @test
-     */
-    public function testConstructor(): void
+    #[Test]
+    public function validationMapPointsToPublicValidatorMethods(): void
     {
-        $config = new Config(
-            ['foo' => 'bar', Config::ENV_EXAMPLE => 'no'],
-            $this->factoryValidator()
+        foreach (Config::VALIDATION_MAP as $key => $method) {
+            $reflection = new \ReflectionMethod(Validator::class, $method);
+
+            static::assertTrue($reflection->isPublic(), "{$key} validator must be public");
+            static::assertSame(Result::class, (string) $reflection->getReturnType());
+        }
+    }
+
+    #[Test]
+    public function defaultsAreUsedForMissingKeys(): void
+    {
+        $config = $this->factoryConfig();
+
+        static::assertTrue($config->get(Config::ENV_FILE)->is('.env'));
+        static::assertTrue($config->get(Config::CACHE_ENV)->is(true));
+        static::assertTrue($config->get(Config::SCRIPTS)->is([]));
+        static::assertFalse($config->get(Config::COMMAND_STEPS)->notEmpty());
+    }
+
+    #[Test]
+    public function rawValuesAreValidatedOnRead(): void
+    {
+        $config = $this->factoryConfig(
+            [
+                Config::CACHE_ENV => 'no',
+                Config::WP_VERSION => '6.4',
+                Config::ENV_DIR => 'config\\env',
+            ]
         );
 
-        static::assertTrue($config['foo']->is('bar'));
-        static::assertTrue($config[Config::ENV_EXAMPLE]->is(false));
-        static::assertTrue($config[Config::REGISTER_THEME_FOLDER]->is(false));
+        static::assertTrue($config->get(Config::CACHE_ENV)->is(false));
+        static::assertTrue($config->get(Config::WP_VERSION)->is('6.4.0'));
+        static::assertTrue($config->get(Config::ENV_DIR)->is('config/env'));
     }
 
-    /**
-     * @test
-     */
-    public function testSetNewOrDefaultConfig(): void
+    #[Test]
+    public function invalidValuesResultInErrors(): void
     {
-        $config = new Config([], $this->factoryValidator());
+        $config = $this->factoryConfig([Config::CACHE_ENV => 'maybe']);
 
-        static::assertFalse($config['foo']->notEmpty());
-        static::assertTrue($config[Config::CACHE_ENV]->notEmpty());
-        static::assertTrue($config[Config::CACHE_ENV]->is(true));
+        static::assertTrue($config->has(Config::CACHE_ENV));
+        static::assertFalse($config->get(Config::CACHE_ENV)->notEmpty());
 
-        $config['foo'] = 'bar';
-        $config[Config::CACHE_ENV] = false;
-
-        /** @noinspection PhpUndefinedMethodInspection */
-        static::assertTrue($config['foo']->is('bar'));
-        /** @noinspection PhpUndefinedMethodInspection */
-        static::assertTrue($config[Config::CACHE_ENV]->is(false));
+        $this->expectException(\Throwable::class);
+        $config->get(Config::CACHE_ENV)->unwrap();
     }
 
-    /**
-     * @test
-     */
-    public function testSetNewEmptyConfig(): void
+    #[Test]
+    public function valuesAreValidatedOnlyOnce(): void
     {
-        $config = new Config([], $this->factoryValidator());
+        $calls = 0;
+        $config = $this->factoryConfig(['custom' => 'value']);
+        $config->appendValidator(
+            'custom',
+            static function (mixed $value) use (&$calls): mixed {
+                $calls++;
 
-        $dir = str_replace('\\', '/', __DIR__);
-        $config[Config::TEMPLATES_DIR] = $dir;
+                return $value;
+            }
+        );
 
-        /** @noinspection PhpUndefinedMethodInspection */
-        static::assertTrue($config[Config::TEMPLATES_DIR]->is($dir));
+        $config->get('custom')->unwrap();
+        $config->get('custom')->unwrap();
+
+        static::assertSame(1, $calls);
+    }
+
+    #[Test]
+    public function unknownKeysAreReturnedUnvalidated(): void
+    {
+        $object = new \stdClass();
+        $config = $this->factoryConfig(['custom' => $object]);
+
+        static::assertTrue($config->has('custom'));
+        static::assertSame($object, $config->get('custom')->unwrap());
+    }
+
+    #[Test]
+    public function missingKeysAreEmpty(): void
+    {
+        $config = $this->factoryConfig();
+
+        static::assertFalse($config->has('not-there'));
+        static::assertFalse($config->get('not-there')->notEmpty());
+        static::assertNull($config->get('not-there')->unwrap());
+    }
+
+    #[Test]
+    public function newKeysCanBeSet(): void
+    {
+        $config = $this->factoryConfig();
+        $config->set('custom', 'value');
+
+        static::assertTrue($config->get('custom')->is('value'));
+    }
+
+    #[Test]
+    public function assignedValuesAreValidated(): void
+    {
+        $config = $this->factoryConfig();
+        $config->set(Config::WP_VERSION, '6');
+
+        static::assertTrue($config->get(Config::WP_VERSION)->is('6.0.0'));
+    }
+
+    #[Test]
+    public function keysWithDefaultValueCanBeOverwrittenOnce(): void
+    {
+        $config = $this->factoryConfig();
+        $config->set(Config::CACHE_ENV, false);
+
+        static::assertTrue($config->get(Config::CACHE_ENV)->is(false));
 
         $this->expectException(\BadMethodCallException::class);
-        $config[Config::TEMPLATES_DIR] = $dir;
+        $config->set(Config::CACHE_ENV, true);
     }
 
-    /**
-     * @test
-     */
-    public function testValidateCustomWithResult(): void
+    #[Test]
+    public function keysWithEmptyOrInvalidValueCanBeOverwritten(): void
     {
-        $config = new Config(['a' => 'hello', 'b' => 'goodbye'], $this->factoryValidator());
+        $config = $this->factoryConfig([Config::WP_VERSION => 'not a version']);
+        $config->set(Config::WP_VERSION, '6.1');
+        $config->set(Config::COMMAND_STEPS, ['foo' => 'Foo\\Step']);
 
-        $config->appendValidator('a', static function (string $value): Result {
-            return $value === 'hello' ? Result::ok($value) : Result::errored('Invalid');
-        });
-        $config->appendValidator('b', static function (string $value): Result {
-            return $value === 'hello' ? Result::ok($value) : Result::errored('Invalid');
-        });
-
-        static::assertSame('hello', $config['a']->unwrap());
-        static::assertSame(-1, $config['b']->unwrapOrFallback(-1));
+        static::assertTrue($config->get(Config::WP_VERSION)->is('6.1.0'));
+        static::assertTrue($config->get(Config::COMMAND_STEPS)->is(['foo' => 'Foo\\Step']));
     }
 
-    /**
-     * @test
-     */
-    public function testValidateCustomIsWrappedInResult(): void
+    #[Test]
+    public function keysWithNonDefaultValueCannotBeOverwritten(): void
     {
-        $config = new Config(['hi' => 'hello!'], $this->factoryValidator());
+        $config = $this->factoryConfig([Config::CACHE_ENV => false]);
 
-        $config->appendValidator('hi', static function (string $value): string {
-            return strtoupper($value);
-        });
-
-        static::assertSame('HELLO!', $config['hi']->unwrap());
+        $this->expectException(\BadMethodCallException::class);
+        $config->set(Config::CACHE_ENV, true);
     }
 
-    /**
-     * @test
-     */
-    public function testValidateWithError(): void
+    #[Test]
+    public function customKeysAssignedAtRuntimeCannotBeOverwritten(): void
     {
-        $config = new Config(['hello' => 'Hello!'], $this->factoryValidator());
+        $config = $this->factoryConfig();
+        $config->set('custom', 'one');
 
-        $config->appendValidator('hello', static function () {
-            throw new \Error('No hello!');
-        });
-
-        $this->expectException(\Error::class);
-        $this->expectExceptionMessage('No hello!');
-
-        $config['hello']->unwrap();
+        $this->expectException(\BadMethodCallException::class);
+        $config->set('custom', 'two');
     }
 
-    /**
-     * @test
-     */
-    public function testValidateWithThrowable(): void
+    #[Test]
+    public function appendedValidatorTransformsValue(): void
     {
-        $config = new Config(['hello' => 'Hello!'], $this->factoryValidator());
+        $config = $this->factoryConfig(['custom' => 'value']);
+        $config->appendValidator('custom', 'strtoupper');
+        $config->appendValidator('later', 'strrev');
+        $config->set('later', 'abc');
 
-        $config->appendValidator('hello', static function () {
-            throw new \Error('No hello!');
-        });
-
-        $this->expectException(\Error::class);
-        $this->expectExceptionMessage('No hello!');
-
-        $config['hello']->unwrap();
+        static::assertTrue($config->get('custom')->is('VALUE'));
+        static::assertTrue($config->get('later')->is('cba'));
     }
 
-    /**
-     * @test
-     */
-    public function testValidateCustomCantOverwriteDefault(): void
+    #[Test]
+    public function appendedValidatorCanReturnPromise(): void
     {
-        $config = new Config([], $this->factoryValidator());
+        $config = $this->factoryConfig(['custom' => 'value']);
+        $config->appendValidator(
+            'custom',
+            static function (string $value): Result {
+                return Result::promise(static fn (): string => "{$value}!");
+            }
+        );
+
+        static::assertSame('value!', $config->get('custom')->unwrap());
+    }
+
+    #[Test]
+    public function appendedValidatorThrowingMakesAnError(): void
+    {
+        $config = $this->factoryConfig(['custom' => 'value']);
+        $config->appendValidator(
+            'custom',
+            static function (): never {
+                throw new \DomainException('Invalid custom value.');
+            }
+        );
+
+        static::assertFalse($config->get('custom')->notEmpty());
+
+        $this->expectException(\DomainException::class);
+        $config->get('custom')->unwrap();
+    }
+
+    #[Test]
+    public function defaultValidatorsCannotBeReplaced(): void
+    {
+        $config = $this->factoryConfig();
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMsgRegex('/overwrite/');
-
-        $config->appendValidator(Config::AUTOLOAD, 'strtoupper');
-    }
-
-    /**
-     * @test
-     */
-    public function testValidateCustomCantWarningMeansError(): void
-    {
-        $config = new Config(['hi' => 'hello', 'bye' => 'goodbye'], $this->factoryValidator());
-
-        $config->appendValidator('hello', static function (): Result {
-            /** @noinspection PhpDivisionByZeroInspection */
-            $warning = 1 / 0;
-
-            return Result::ok($warning > 0 ? 1 : 2);
-        });
-
-        $config->appendValidator('bye', static function (): Result {
-            return Result::ok(1);
-        });
-
-        static::assertSame('Ha!', $config['hello']->unwrapOrFallback('Ha!'));
-        static::assertSame(1, $config['bye']->unwrapOrFallback('Ha!'));
+        $config->appendValidator(Config::CACHE_ENV, 'boolval');
     }
 }

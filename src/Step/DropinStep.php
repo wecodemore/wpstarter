@@ -11,8 +11,8 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Step;
 
-use WeCodeMore\WpStarter\Io\Io;
 use WeCodeMore\WpStarter\Config\Config;
+use WeCodeMore\WpStarter\Io\Io;
 use WeCodeMore\WpStarter\Util\Filesystem;
 use WeCodeMore\WpStarter\Util\OverwriteHelper;
 use WeCodeMore\WpStarter\Util\Paths;
@@ -28,55 +28,12 @@ final class DropinStep implements FileCreationStep
     public const ACTION_COPY = 'copy';
     public const ACTION_DOWNLOAD = 'download';
 
-    /**
-     * @var string
-     */
-    private $name;
+    private readonly string $name;
 
-    /**
-     * @var string
-     */
-    private $url;
-
-    /**
-     * @var string
-     */
-    private $operation;
-
-    /**
-     * @var Io
-     */
-    private $io;
-
-    /**
-     * @var UrlDownloader
-     */
-    private $urlDownloader;
-
-    /**
-     * @var OverwriteHelper
-     */
-    private $overwrite;
-
-    /**
-     * @var Filesystem
-     */
-    private $filesystem;
-
-    /**
-     * @var array{string, string}|array{null, null}
-     */
-    private $actionAndSource = [null, null];
-
-    /**
-     * @var string
-     */
-    private $error = '';
-
-    /**
-     * @var string
-     */
-    private $success = '';
+    /** @var array{string, string}|array{null, null} */
+    private array $actionAndSource = [null, null];
+    private string $error = '';
+    private string $success = '';
 
     /**
      * @param string $name
@@ -89,21 +46,15 @@ final class DropinStep implements FileCreationStep
      */
     public function __construct(
         string $name,
-        string $url,
-        string $operation,
-        Io $io,
-        UrlDownloader $urlDownloader,
-        OverwriteHelper $overwrite,
-        Filesystem $filesystem
+        private readonly string $url,
+        private readonly string $operation,
+        private readonly Io $io,
+        private readonly UrlDownloader $urlDownloader,
+        private readonly OverwriteHelper $overwrite,
+        private readonly Filesystem $filesystem
     ) {
 
         $this->name = basename($name);
-        $this->url = $url;
-        $this->operation = $operation;
-        $this->io = $io;
-        $this->urlDownloader = $urlDownloader;
-        $this->overwrite = $overwrite;
-        $this->filesystem = $filesystem;
     }
 
     /**
@@ -121,10 +72,10 @@ final class DropinStep implements FileCreationStep
      */
     public function allowed(Config $config, Paths $paths): bool
     {
-        list($action, $source) = $this->determineActionAndSource();
+        [$action, $source] = $this->determineActionAndSource();
 
-        if (!$action || !$source) {
-            $this->io->writeErrorBlock("{$this->url} is not a valid URL nor a valid path.");
+        if ($action === null) {
+            $this->error = "{$this->url} is not a valid URL nor a valid path.";
 
             return false;
         }
@@ -141,10 +92,13 @@ final class DropinStep implements FileCreationStep
      */
     public function run(Config $config, Paths $paths): int
     {
-        list($action, $source) = $this->actionAndSource;
+        [$action, $source] = $this->actionAndSource;
 
-        $isDownload = $action === self::ACTION_DOWNLOAD;
-        if ((!$isDownload && ($action !== self::ACTION_COPY)) || !$source) {
+        $noSource = ($source ?? '') === '';
+        if (
+            $noSource
+            || (!in_array($action, [self::ACTION_DOWNLOAD, self::ACTION_COPY], true))
+        ) {
             return self::NONE;
         }
 
@@ -155,7 +109,7 @@ final class DropinStep implements FileCreationStep
             return self::NONE;
         }
 
-        return $isDownload
+        return ($action === self::ACTION_DOWNLOAD)
             ? $this->download($source, $destination)
             : $this->symlinkOrCopy($source, $destination);
     }
@@ -165,7 +119,7 @@ final class DropinStep implements FileCreationStep
      */
     public function error(): string
     {
-        return trim($this->error);
+        return $this->error;
     }
 
     /**
@@ -173,7 +127,7 @@ final class DropinStep implements FileCreationStep
      */
     public function success(): string
     {
-        return trim($this->success);
+        return $this->success;
     }
 
     /**
@@ -197,12 +151,12 @@ final class DropinStep implements FileCreationStep
         $name = basename($destination);
         if (!$this->urlDownloader->save($url, $destination)) {
             $error = $this->urlDownloader->error();
-            $this->error .= "It was not possible to download and save {$name}: {$error}";
+            $this->error = "It was not possible to download and save {$name}: {$error}";
 
             return self::ERROR;
         }
 
-        $this->success .= "<comment>{$name}</comment> downloaded and saved successfully.";
+        $this->success = "<comment>{$name}</comment> downloaded and saved successfully.";
 
         return self::SUCCESS;
     }
@@ -223,12 +177,12 @@ final class DropinStep implements FileCreationStep
             $copied = $this->filesystem->symlinkOrCopyOperation($source, $target, $this->operation);
 
             $copied
-                ? $this->success .= $this->describeSuccess($name)
-                : $this->error .= $this->describeError($name, $source);
+                ? $this->success = $this->describeSuccess($name)
+                : $this->error = $this->describeError($name, $source);
 
             return $copied ? self::SUCCESS : self::ERROR;
-        } catch (\Throwable $exception) {
-            $this->error .= $this->describeError($name, $source);
+        } catch (\Throwable) {
+            $this->error = $this->describeError($name, $source);
 
             return self::ERROR;
         }
@@ -241,13 +195,13 @@ final class DropinStep implements FileCreationStep
      */
     private function determineActionAndSource(): array
     {
-        if (filter_var($this->url, FILTER_VALIDATE_URL)) {
+        if (filter_var($this->url, FILTER_VALIDATE_URL) !== false) {
             return [self::ACTION_DOWNLOAD, $this->url];
         }
 
         $realpath = realpath($this->url);
 
-        if ($realpath && is_file($realpath)) {
+        if (($realpath !== false) && is_file($realpath)) {
             return [self::ACTION_COPY, $realpath];
         }
 
@@ -260,15 +214,13 @@ final class DropinStep implements FileCreationStep
      */
     private function describeSuccess(string $name): string
     {
-        if ($this->operation === Filesystem::OP_COPY) {
-            return "<comment>{$name}</comment> dropin copied successfully.";
-        }
+        $done = match ($this->operation) {
+            Filesystem::OP_COPY => 'copied',
+            Filesystem::OP_SYMLINK => 'symlinked',
+            default => 'published',
+        };
 
-        if ($this->operation === Filesystem::OP_SYMLINK) {
-            return "<comment>{$name}</comment> dropin symlinked successfully.";
-        }
-
-        return "<comment>{$name}</comment> dropin published successfully.";
+        return "<comment>{$name}</comment> dropin {$done} successfully.";
     }
 
     /**
@@ -278,14 +230,10 @@ final class DropinStep implements FileCreationStep
      */
     private function describeError(string $name, string $source): string
     {
-        if ($this->operation === Filesystem::OP_COPY) {
-            return "Failed copying {$source} as {$name} dropin.";
-        }
-
-        if ($this->operation === Filesystem::OP_SYMLINK) {
-            return "Failed symlinking {$source} as {$name} dropin.";
-        }
-
-        return "Both symlink and copy from {$source} to {$name} dropin failed.";
+        return match ($this->operation) {
+            Filesystem::OP_COPY => "Failed copying {$source} as {$name} dropin.",
+            Filesystem::OP_SYMLINK => "Failed symlinking {$source} as {$name} dropin.",
+            default => "Both symlink and copy from {$source} to {$name} dropin failed.",
+        };
     }
 }

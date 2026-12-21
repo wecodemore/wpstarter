@@ -15,6 +15,7 @@ use Composer\Composer;
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Io\Io;
 use WeCodeMore\WpStarter\Util\Locator;
+use WeCodeMore\WpStarter\Util\OverwriteHelper;
 use WeCodeMore\WpStarter\Util\Paths;
 use WeCodeMore\WpStarter\Util\SelectedStepsFactory;
 
@@ -22,77 +23,28 @@ use WeCodeMore\WpStarter\Util\SelectedStepsFactory;
  * A step whose routine consists in running other steps routines.
  *
  * This is used as main "task runner" for WP Starter.
- *
- * phpcs:disable Inpsyde.CodeQuality.PropertyPerClassLimit
  */
 final class Steps implements PostProcessStep, \Countable
 {
-    /**
-     * @var Locator
-     */
-    private $locator;
+    private readonly Io $io;
+    private readonly OverwriteHelper $overwriteHelper;
+    private StepsRunStatus $status;
 
-    /**
-     * @var Composer
-     */
-    private $composer;
+    /** @var \SplObjectStorage<Step,null> */
+    private \SplObjectStorage $steps;
 
-    /**
-     * @var \SplObjectStorage<Step,null>
-     */
-    private $steps;
+    /** @var \SplObjectStorage<PostProcessStep,null>|null */
+    private \SplObjectStorage|null $postProcessSteps = null;
 
-    /**
-     * @var Io
-     */
-    private $io;
-
-    /**
-     * @var \WeCodeMore\WpStarter\Util\OverwriteHelper
-     */
-    private $overwriteHelper;
-
-    /**
-     * @var bool
-     */
-    private $isCommandMode;
-
-    /**
-     * @var \SplObjectStorage<PostProcessStep,null>|null
-     */
-    private $postProcessSteps = null;
-
-    /**
-     * @var array<string, array>|null
-     */
-    private $scripts = null;
-
-    /**
-     * @var int
-     */
-    private $errors = 0;
-
-    /**
-     * @var bool
-     */
-    private $running = false;
-
-    /**
-     * @var string
-     */
-    private $runningScripts = '';
-
-    /**
-     * @var bool
-     */
-    private $runningSteps = false;
+    /** @var array<string, list<string>>|null  */
+    private array|null $scripts = null;
 
     /**
      * @param Locator $locator
      * @param Composer $composer
      * @return Steps
      */
-    public static function composerMode(Locator $locator, Composer $composer): Steps
+    public static function fullMode(Locator $locator, Composer $composer): Steps
     {
         return new static($locator, $composer, false);
     }
@@ -102,7 +54,7 @@ final class Steps implements PostProcessStep, \Countable
      * @param Composer $composer
      * @return Steps
      */
-    public static function commandMode(Locator $locator, Composer $composer): Steps
+    public static function partialMode(Locator $locator, Composer $composer): Steps
     {
         return new static($locator, $composer, true);
     }
@@ -110,20 +62,22 @@ final class Steps implements PostProcessStep, \Countable
     /**
      * @param Locator $locator
      * @param Composer $composer
-     * @param bool $isCommandMode
+     * @param bool $isPartialMode
      */
-    private function __construct(Locator $locator, Composer $composer, bool $isCommandMode)
-    {
-        $this->locator = $locator;
-        $this->composer = $composer;
+    private function __construct(
+        private readonly Locator $locator,
+        private readonly Composer $composer,
+        private readonly bool $isPartialMode
+    ) {
+
         $this->io = $locator->io();
         $this->overwriteHelper = $locator->overwriteHelper();
         $this->steps = new \SplObjectStorage();
-        $this->isCommandMode = $isCommandMode;
+        $this->status = StepsRunStatus::inititalize();
     }
 
     /**
-     * @return int
+     * @return int<0, max>
      */
     public function count(): int
     {
@@ -145,9 +99,11 @@ final class Steps implements PostProcessStep, \Countable
      */
     public function addStep(Step $step, Step ...$steps): Steps
     {
-        if (!$this->running || $this->runningScripts === 'pre') {
-            $this->steps->attach($step);
-            array_walk($steps, [$this->steps, 'attach']);
+        if (!$this->status->isRunning() || $this->status->isRunningPreScripts()) {
+            $this->steps->offsetSet($step);
+            foreach ($steps as $otherStep) {
+                $this->steps->offsetSet($otherStep);
+            }
         }
 
         return $this;
@@ -160,9 +116,11 @@ final class Steps implements PostProcessStep, \Countable
      */
     public function removeStep(Step $step, Step ...$steps): Steps
     {
-        if (!$this->running || $this->runningScripts === 'pre') {
-            $this->steps->detach($step);
-            array_walk($steps, [$this->steps, 'detach']);
+        if (!$this->status->isRunning() || $this->status->isRunningPreScripts()) {
+            $this->steps->offsetUnset($step);
+            foreach ($steps as $otherStep) {
+                $this->steps->offsetUnset($otherStep);
+            }
         }
 
         return $this;
@@ -179,6 +137,14 @@ final class Steps implements PostProcessStep, \Countable
     }
 
     /**
+     * @return bool
+     */
+    public function hadBlockingStepFailure(): bool
+    {
+        return $this->status->isStoppedWithFatal();
+    }
+
+    /**
      * Process all added steps.
      *
      * "pre-wpstarter" script it is last chance to get steps to run added or removed.
@@ -189,52 +155,61 @@ final class Steps implements PostProcessStep, \Countable
      */
     public function run(Config $config, Paths $paths): int
     {
-        if ($this->running) {
+        if ($this->status->isRunning()) {
             return Step::NONE;
         }
 
-        $this->scripts = $config[Config::SCRIPTS]->unwrap();
+        $this->status = $this->status->reset()->start();
 
-        $this->running = true;
+        /** @var array<string, list<string>> $scripts */
+        $scripts = $config->get(Config::SCRIPTS)->unwrap();
+        $this->scripts = $scripts;
 
-        $this->runningScripts = 'pre';
+        try {
+            return $this->runSteps($config, $paths);
+        } finally {
+            $this->status = $this->status->ensureStopped();
+            $this->postProcessSteps = null;
+        }
+    }
+
+    /**
+     * @param Config $config
+     * @param Paths $paths
+     * @return int
+     */
+    private function runSteps(Config $config, Paths $paths): int
+    {
+        $this->status = $this->status->startPreScripts();
         $this->runStepScripts($this, 'pre-');
-        $this->runningScripts = '';
+        $this->status = $this->status->donePreScripts();
 
         // We check here because "pre" scripts can add or remove steps.
-        if (!$this->count()) {
+        if ($this->count() === 0) {
             return Step::NONE;
         }
 
         $this->steps->rewind();
-        $this->runningSteps = true;
+        $this->status = $this->status->startRunningSteps();
         while ($this->steps->valid()) {
             $step = $this->steps->current();
-
-            try {
-                $result = $this->runStep($step, $config, $paths);
-            } catch (\Throwable $throwable) {
-                $this->runningSteps = false;
-                throw $throwable;
-            }
-
-            if (!$result) {
-                $this->runningSteps = false;
+            if (!$this->runStep($step, $config, $paths)) {
+                $this->status = $this->status->stopWithFatal();
 
                 return Step::ERROR;
             }
 
             $this->steps->next();
         }
-        $this->runningSteps = false;
+        $this->status = $this->status->doneRunningSteps();
 
         $this->postProcess($this->io);
 
-        $this->runningScripts = 'post';
+        $this->status = $this->status->startPostScripts();
         $this->runStepScripts($this, 'post-', Step::SUCCESS);
-        $this->runningScripts = '';
+        $this->status = $this->status->donePostScripts();
 
-        $this->running = false;
+        $this->status = $this->status->stop();
 
         return $this->finalMessage();
     }
@@ -244,9 +219,11 @@ final class Steps implements PostProcessStep, \Countable
      */
     public function error(): string
     {
-        return $this->errors === 1
+        $errors = $this->status->errors();
+
+        return ($errors === 1)
             ? 'One WP Starter step failed, the project might not be configured properly.'
-            : "{$this->errors} WP Starter steps failed, project might not be configured properly.";
+            : "{$errors} WP Starter steps failed, project might not be configured properly.";
     }
 
     /**
@@ -265,16 +242,19 @@ final class Steps implements PostProcessStep, \Countable
      */
     public function postProcess(Io $io): void
     {
-        if ($this->running || !$this->postProcessSteps) {
+        if ($this->status->isRunningSteps() || ($this->postProcessSteps === null)) {
             return;
         }
 
-        $this->postProcessSteps->rewind();
-        while ($this->postProcessSteps->valid()) {
-            $step = $this->postProcessSteps->current();
+        $postProcessSteps = $this->postProcessSteps;
+        $this->postProcessSteps = null;
+
+        $postProcessSteps->rewind();
+        while ($postProcessSteps->valid()) {
+            $step = $postProcessSteps->current();
             $io->writeIfVerbose('Running post-processing for step "' . $step->name() . '"...');
             $step->postProcess($io);
-            $this->postProcessSteps->next();
+            $postProcessSteps->next();
         }
     }
 
@@ -287,16 +267,11 @@ final class Steps implements PostProcessStep, \Countable
     private function runStep(Step $step, Config $config, Paths $paths): bool
     {
         $name = $step->name();
-        if (!$name) {
+        if ($name === '') {
             return true;
         }
 
-        $this->io->writeIfVerbose("- Initializing '{$name}' step.");
-
-        if ($step instanceof PostProcessStep) {
-            $this->postProcessSteps or $this->postProcessSteps = new \SplObjectStorage();
-            $this->postProcessSteps->attach($step);
-        }
+        $this->io->writeIfVerbose("- Initializing <comment>'{$name}'</comment> step.");
 
         if (!$this->shouldProcess($step, $paths, $config)) {
             return true;
@@ -304,6 +279,13 @@ final class Steps implements PostProcessStep, \Countable
 
         if (!$this->runStepScripts($step, 'pre-')) {
             return true;
+        }
+
+        if ($step instanceof PostProcessStep) {
+            if ($this->postProcessSteps === null) {
+                $this->postProcessSteps = new \SplObjectStorage();
+            }
+            $this->postProcessSteps->offsetSet($step);
         }
 
         try {
@@ -343,7 +325,7 @@ final class Steps implements PostProcessStep, \Countable
             $comment = $process ? '' : basename($path) . ' exists and will be preserved.';
         }
 
-        $isSelected = $config[Config::IS_WPSTARTER_SELECTED_COMMAND]->is(true);
+        $isSelected = $config->get(Config::IS_WPSTARTER_SELECTED_COMMAND)->is(true);
         if (!$isSelected && $process && ($step instanceof OptionalStep)) {
             $process = $step->askConfirm($config, $this->io);
             $comment = $process ? '' : $step->skipped();
@@ -373,7 +355,7 @@ final class Steps implements PostProcessStep, \Countable
 
         if (($result & Step::ERROR) === Step::ERROR) {
             $this->printMessages($step->error(), true);
-            $this->errors++;
+            $this->status = $this->status->withError();
         }
 
         $continue = ($result !== Step::ERROR) || !($step instanceof BlockingStep);
@@ -399,22 +381,22 @@ final class Steps implements PostProcessStep, \Countable
         $name = $step->name();
         $scriptLabel = sprintf("'%s' scripts for '%s' step", rtrim($prefix, '-'), $name);
         $scriptName = $this->findScriptName($name, $prefix);
-        $allStepScripts = $this->scripts[$scriptName] ?? null;
-        if (!$allStepScripts) {
+        $allStepScripts = $this->scripts[$scriptName] ?? [];
+        if ($allStepScripts === []) {
             return true;
         }
 
         $validStepScripts = array_filter($allStepScripts, 'is_callable');
 
         $invalidScriptsCount = count($allStepScripts) - count($validStepScripts);
-        if ($invalidScriptsCount) {
-            $message = $invalidScriptsCount > 1
+        if ($invalidScriptsCount > 0) {
+            $message = ($invalidScriptsCount > 1)
                 ? "Found {$invalidScriptsCount} invalid script callbacks for {$scriptLabel}, they"
                 : "Found one invalid script callback for {$scriptLabel}, it";
             $this->io->writeErrorIfVerbose("{$message} will be ignored.");
         }
 
-        if (!$validStepScripts) {
+        if ($validStepScripts === []) {
             return true;
         }
 
@@ -422,7 +404,7 @@ final class Steps implements PostProcessStep, \Countable
 
         $continue = true;
         $exit = true;
-        while ($continue && $validStepScripts) {
+        while ($continue && ($validStepScripts !== [])) {
             $script = array_shift($validStepScripts);
             [$stepHalted, $propagationStopped] = $this->handleScriptSignal(
                 $this->runStepScript($script, $scriptLabel, $step, $result),
@@ -455,17 +437,26 @@ final class Steps implements PostProcessStep, \Countable
         bool $exit
     ): array {
 
-        if (!$signal) {
+        if ($signal === null) {
             return [false, false];
         }
 
         $stepHalted = ($prefix === 'pre-') && $exit && $signal->isStepHalted();
         $propagationStopped = $signal->isPropagationStopped();
-        $what = $stepHalted ? 'halted step execution' : 'stopped scripts propagation';
-        ($stepHalted && $propagationStopped) and $what .= ' and stopped scripts propagation';
+        $actions = [];
+        if ($stepHalted) {
+            $actions[] = 'halted step execution';
+        }
+        if ($propagationStopped) {
+            $actions[] = 'stopped scripts propagation';
+        }
+        // E.g. a "halt step" signal from a "post-" script, which can't halt anything.
+        $what = ($actions !== [])
+            ? implode(' and ', $actions)
+            : 'sent a halt signal with no effect';
         $message = "A '{$prefix}' script for '{$name}' step {$what}";
         $reason = $signal->reason();
-        $message .= $reason ? ": {$reason}" : '.';
+        $message .= ($reason !== '') ? ": {$reason}" : '.';
         $this->io->writeComment($message);
 
         return [$stepHalted, $propagationStopped];
@@ -478,30 +469,30 @@ final class Steps implements PostProcessStep, \Countable
      */
     private function findScriptName(string $name, string $prefix): string
     {
-        if (!$this->runningSteps) {
-            return $prefix . $name;
+        $lowerName = strtolower($name);
+        if (!$this->status->isRunningSteps()) {
+            return $prefix . $lowerName;
         }
 
         foreach (array_keys($this->scripts ?? []) as $scriptName) {
-            if (strpos($scriptName, $prefix) !== 0) {
+            if (!str_starts_with($scriptName, $prefix)) {
                 continue;
             }
             $noPrefix = substr($scriptName, strlen($prefix));
-            $canonicalStepName = SelectedStepsFactory::findStepNameByAlias($noPrefix, [$name]);
-            if (!$canonicalStepName) {
+            $canonicalStepName = SelectedStepsFactory::findStepNameByAlias($noPrefix, [$lowerName]);
+            if (($canonicalStepName ?? '') === '') {
                 continue;
             }
-            $canonicalScript = $prefix . $canonicalStepName;
-            if ($scriptName !== $canonicalScript) {
+            if ($scriptName !== ($prefix . $canonicalStepName)) {
                 $this->io->writeComment(
-                    "Script name '{$scriptName}' is deprecated, please use '{$canonicalScript}'."
+                    "Script name '{$scriptName}' is deprecated, please use '{$prefix}{$name}'."
                 );
             }
 
             return $scriptName;
         }
 
-        return $prefix . $name;
+        return $prefix . $lowerName;
     }
 
     /**
@@ -547,20 +538,23 @@ final class Steps implements PostProcessStep, \Countable
      */
     private function finalMessage(): int
     {
-        if ($this->isCommandMode) {
-            return $this->errors > 0 ? self::ERROR : self::SUCCESS;
+        if ($this->isPartialMode) {
+            return $this->status->isErrored() ? self::ERROR : self::SUCCESS;
         }
 
         usleep(250000);
 
-        if ($this->errors > 0) {
-            $this->io->writeErrorBlock($this->error());
+        if (!$this->status->isErrored()) {
+            $this->io->writeSuccessBlock($this->success());
 
-            return self::ERROR;
+            return self::SUCCESS;
         }
 
-        $this->io->writeSuccessBlock($this->success());
+        $this->io->writeErrorBlock($this->error());
+        if ($this->status->isCompleted()) {
+            $this->io->write('<info>WP Starter finished with non-blocking errors.</info>', true);
+        }
 
-        return self::SUCCESS;
+        return self::ERROR;
     }
 }

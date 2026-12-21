@@ -5,31 +5,14 @@ WP Starter
 
 WP Starter is the easiest and fastest way to bootstrap WordPress sites entirely based on [Composer](https://getcomposer.org/).
 
-[![PHP Quality Assurance](https://github.com/wecodemore/wpstarter/actions/workflows/php-qa.yml/badge.svg)](https://github.com/wecodemore/wpstarter/actions/workflows/php-qa.yml)
-
 ---
 
 
 
 # System Requirements
 
- - PHP 7.1+
- - [Composer](https://getcomposer.org/) >= 1.10
-
-
-
-### Composer - PHP Support Table
-
-| Composer ↓ / PHP → | 7.1  | 7.2  | 7.3  | 7.4  | 8.0  | 8.1  | 8.2  |
-| :----------------: | :--: | :--: | :--: | :--: | :--: | :--: | :--: |
-|        1.10        |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  -   |  -   |
-|        2.0         |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  -   |  -   |
-|        2.1         |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  -   |
-|        2.2         |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |
-|        2.3         |  -   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |
-|        2.4         |  -   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |
-|        2.5         |  -   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |  ✔   |
-
+ - PHP 8.2+
+ - [Composer](https://getcomposer.org/) >= 2.10+
 
 
 # License
@@ -40,7 +23,7 @@ MIT. See [LICENSE](LICENSE) file.
 
 # Dependencies
 
- - [Symfony Dotenv](https://symfony.com/doc/3.4/components/dotenv.html)
+ - [Symfony Dotenv](https://symfony.com/doc/7.4/components/dotenv.html)
 
 
 
@@ -51,7 +34,9 @@ Contributions are very welcome.
 Suggested flow:
 
  - Open an issue to discuss the fix / improvement. Might not be needed for trivial things.
- - Fork the repo and create a feature/bug-fix branch from `dev` branch. For trivial changes you might want to work directly on forked `dev` branch.
+ - Fork the repo and create a feature/bug-fix branch from `dev` branch.
+ - Include tests, and validate your work with `composer qa` and `composer test:e2e` (see [e2e README](tests/e2e/README.md))
+ - Optionally, check how effective your tests are with `composer test:mutation` (see [mutation tests README](tests/mutation/README.md))
  - Send a PR to `dev` branch
 
 

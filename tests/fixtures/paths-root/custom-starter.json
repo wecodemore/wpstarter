@@ -14,7 +14,5 @@
   "require-wp": false,
   "scripts": [],
   "unknown-dropins": true,
-  "wp-cli-commands": [],
-  "wp-cli-files": [],
   "wp-version": "4.9.9"
 }

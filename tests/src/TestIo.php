@@ -14,139 +14,176 @@ namespace WeCodeMore\WpStarter\Tests;
 use Composer\IO\IOInterface;
 use Composer\IO\NullIO;
 
+// phpcs:disable Syde.Functions.ArgumentTypeDeclaration
+// phpcs:disable Syde.Functions.ReturnTypeDeclaration
 class TestIo extends NullIO
 {
-    /**
-     * @var list<string>
-     */
-    public $outputs = [];
+    /** @var list<string> */
+    private array $outputs = [];
+
+    /** @var list<string> */
+    private array $errors = [];
+
+    /** @var list<string> */
+    private array $questions = [];
 
     /**
-     * @var list<string>
+     * @param 1|2|4|8|16 $verbosity
+     * @param bool $interactive
+     * @param list<string|null> $answers
      */
-    public $errors = [];
-
-    /**
-     * @var int
-     */
-    public $verbosity;
-
-    /**
-     * @param int $verbosity
-     */
-    public function __construct(int $verbosity = IOInterface::NORMAL)
-    {
-        $this->verbosity = $verbosity;
+    public function __construct(
+        private readonly int $verbosity = IOInterface::NORMAL,
+        private readonly bool $interactive = false,
+        private array $answers = []
+    ) {
     }
 
     /**
      * @return bool
      */
-    public function hasErrors(): bool
+    public function isInteractive(): bool
     {
-        return $this->errors !== [];
+        return $this->interactive;
     }
 
     /**
      * @return bool
      */
-    public function hasOutput(): bool
+    public function isVerbose(): bool
     {
-        return $this->outputs !== [];
+        return $this->verbosity >= IOInterface::VERBOSE;
     }
 
     /**
      * @return bool
      */
-    public function isEmpty(): bool
+    public function isVeryVerbose(): bool
     {
-        return !$this->hasOutput() && !$this->hasErrors();
+        return $this->verbosity >= IOInterface::VERY_VERBOSE;
     }
 
     /**
-     * @return void
-     */
-    public function resetAllTestWrites(): void
-    {
-        $this->outputs = [];
-        $this->errors = [];
-    }
-
-    /**
-     * @param non-empty-string $regex
      * @return bool
      */
-    public function hasOutputThatMatches(string $regex): bool
+    public function isDebug(): bool
     {
-        return $this->hasMessageThatMatches($regex, $this->outputs);
+        return $this->verbosity >= IOInterface::DEBUG;
     }
 
     /**
-     * @param non-empty-string $regex
-     * @return bool
-     */
-    public function hasErrorThatMatches(string $regex): bool
-    {
-        return $this->hasMessageThatMatches($regex, $this->errors);
-    }
-
-    /**
-     * @param mixed $messages
+     * @param scalar|null|array<scalar|null> $messages
      * @param bool $newline
      * @param int $verbosity
      * @return void
      */
-    public function write($messages, $newline = true, $verbosity = self::NORMAL): void
+    public function write($messages, bool $newline = true, int $verbosity = self::NORMAL): void
     {
-        $this->executeTestWrite($messages, $newline, $verbosity, false);
+        $this->record($messages, $verbosity, false);
     }
 
     /**
-     * @param mixed $messages
+     * @param scalar|null|array<scalar|null> $messages
      * @param bool $newline
      * @param int $verbosity
      * @return void
      */
-    public function writeError($messages, $newline = true, $verbosity = self::NORMAL): void
+    public function writeError($messages, bool $newline = true, int $verbosity = self::NORMAL): void
     {
-        $this->executeTestWrite($messages, $newline, $verbosity, true);
+        $this->record($messages, $verbosity, true);
+    }
+
+    /**
+     * @param string $question
+     * @param bool|float|int|null|string $default
+     * @return bool|float|int|null|string
+     */
+    public function ask($question, $default = null)
+    {
+        $this->questions[] = $question;
+        if ($this->answers === []) {
+            return $default;
+        }
+
+        return array_shift($this->answers) ?? $default;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function outputs(): array
+    {
+        return $this->outputs;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function errors(): array
+    {
+        return $this->errors;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function questions(): array
+    {
+        return $this->questions;
     }
 
     /**
      * @param string $regex
-     * @param list<string> $messages
      * @return bool
      */
-    private function hasMessageThatMatches(string $regex, array $messages): bool
+    public function hasOutputThatMatches(string $regex): bool
     {
-        foreach ($messages as $message) {
-            if (preg_match($regex, $message)) {
-                return true;
-            }
-        }
-
-        return false;
+        return preg_grep($regex, $this->outputs) !== [];
     }
 
     /**
-     * @param mixed $messages
-     * @param bool $newline
+     * @param string $regex
+     * @return bool
+     */
+    public function hasErrorThatMatches(string $regex): bool
+    {
+        return preg_grep($regex, $this->errors) !== [];
+    }
+
+    /**
+     * @return string
+     */
+    public function allOutput(): string
+    {
+        return implode("\n", [...$this->outputs, ...$this->errors]);
+    }
+
+    /**
+     * @return void
+     */
+    public function reset(): void
+    {
+        $this->outputs = [];
+        $this->errors = [];
+        $this->questions = [];
+    }
+
+    /**
+     * @param scalar|null|array<scalar|null> $messages
      * @param int $verbosity
      * @param bool $isError
      * @return void
      */
-    private function executeTestWrite($messages, bool $newline, int $verbosity, bool $isError): void
+    private function record(mixed $messages, int $verbosity, bool $isError): void
     {
         if ($verbosity > $this->verbosity) {
             return;
         }
-        is_string($messages) and $messages = [$messages];
-        if (is_array($messages)) {
-            foreach ($messages as $message) {
-                $isError
-                    ? $this->errors[] = $newline ? "{$message}\n" : $message
-                    : $this->outputs[] = $newline ? "{$message}\n" : $message;
-            }
+
+        foreach ((array) $messages as $message) {
+            $isError
+                ? $this->errors[] = (string) $message
+                : $this->outputs[] = (string) $message;
         }
     }
 }

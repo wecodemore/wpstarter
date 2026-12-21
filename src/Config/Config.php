@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Config;
 
+use WeCodeMore\WpStarter\Util\DbChecker;
 use WeCodeMore\WpStarter\Util\Filesystem;
 
 /**
@@ -19,7 +20,7 @@ use WeCodeMore\WpStarter\Util\Filesystem;
  * A single place that can be used to access validated configuration read from JSON configuration,
  * but also to pass arbitrary data across steps.
  */
-final class Config implements \ArrayAccess
+final class Config
 {
     public const AUTOLOAD = 'autoload';
     public const CACHE_ENV = 'cache-env';
@@ -38,7 +39,6 @@ final class Config implements \ArrayAccess
     public const ENV_DIR = 'env-dir';
     public const ENV_EXAMPLE = 'env-example';
     public const ENV_FILE = 'env-file';
-    public const INSTALL_WP_CLI = 'install-wp-cli';
     public const IS_COMPOSER_INSTALL = 'is-composer-install';
     public const IS_COMPOSER_UPDATE = 'is-composer-update';
     public const IS_WPSTARTER_COMMAND = 'is-wpstarter-command';
@@ -48,11 +48,8 @@ final class Config implements \ArrayAccess
     public const REGISTER_THEME_FOLDER = 'register-theme-folder';
     public const REQUIRE_WP = 'require-wp';
     public const SCRIPTS = 'scripts';
-    public const SKIP_DB_CHECK = 'skip-db-check';
     public const SKIP_STEPS = 'skip-steps';
     public const TEMPLATES_DIR = 'templates-dir';
-    public const WP_CLI_COMMANDS = 'wp-cli-commands';
-    public const WP_CLI_FILES = 'wp-cli-files';
     public const WP_CONFIG_PATH = 'wp-config-php-path';
     public const WP_VERSION = 'wp-version';
 
@@ -66,7 +63,7 @@ final class Config implements \ArrayAccess
         self::CONTENT_DEV_OPERATION => Filesystem::OP_AUTO,
         self::CREATE_VCS_IGNORE_FILE => true,
         self::CUSTOM_STEPS => null,
-        self::DB_CHECK => true,
+        self::DB_CHECK => DbChecker::CHECK_AUTO,
         self::DROPINS => null,
         self::DROPINS_OPERATION => Filesystem::OP_AUTO,
         self::EARLY_HOOKS_FILE => '',
@@ -74,7 +71,6 @@ final class Config implements \ArrayAccess
         self::ENV_DIR => null,
         self::ENV_EXAMPLE => true,
         self::ENV_FILE => '.env',
-        self::INSTALL_WP_CLI => true,
         self::IS_COMPOSER_INSTALL => null,
         self::IS_WPSTARTER_COMMAND => null,
         self::IS_COMPOSER_UPDATE => null,
@@ -84,11 +80,8 @@ final class Config implements \ArrayAccess
         self::REGISTER_THEME_FOLDER => false,
         self::REQUIRE_WP => true,
         self::SCRIPTS => [],
-        self::SKIP_DB_CHECK => false,
         self::SKIP_STEPS => null,
         self::TEMPLATES_DIR => null,
-        self::WP_CLI_COMMANDS => [],
-        self::WP_CLI_FILES => [],
         self::WP_VERSION => null,
     ];
 
@@ -110,7 +103,6 @@ final class Config implements \ArrayAccess
         self::ENV_DIR => 'validateDirName',
         self::ENV_EXAMPLE => 'validateBoolOrAskOrUrlOrPath',
         self::ENV_FILE => 'validateFileName',
-        self::INSTALL_WP_CLI => 'validateBool',
         self::IS_COMPOSER_INSTALL => 'validateBool',
         self::IS_COMPOSER_UPDATE => 'validateBool',
         self::IS_WPSTARTER_COMMAND => 'validateBool',
@@ -121,30 +113,21 @@ final class Config implements \ArrayAccess
         self::REQUIRE_WP => 'validateBool',
         self::TEMPLATES_DIR => 'validatePath',
         self::SCRIPTS => 'validateScripts',
-        self::SKIP_DB_CHECK => 'validateBool',
         self::SKIP_STEPS => 'validateArray',
-        self::WP_CLI_COMMANDS => 'validateWpCliCommands',
-        self::WP_CLI_FILES => 'validateWpCliFiles',
         self::WP_VERSION => 'validateWpVersion',
     ];
 
-    /**
-     * @var array<string, Result>
-     */
-    private $configs;
+    /** @var array<string, Result> */
+    private array $configs;
+
+    /** @var array<mixed> */
+    private array $raw;
+
+    /** @var array<string, callable(mixed):Result> */
+    private array $validationMap = [];
 
     /**
-     * @var array
-     */
-    private $raw;
-
-    /**
-     * @var array<string, callable(mixed):Result>
-     */
-    private $validationMap = [];
-
-    /**
-     * @param array $configs
+     * @param array<mixed> $configs
      * @param Validator $validator
      */
     public function __construct(array $configs, Validator $validator)
@@ -152,9 +135,8 @@ final class Config implements \ArrayAccess
         $this->configs = [];
         $this->raw = array_merge(self::DEFAULTS, $configs);
 
-        /** @var string $key */
         foreach (self::VALIDATION_MAP as $key => $method) {
-            /** @var callable(mixed):Result $callable */
+            /** @var callable(mixed):Result $callback */
             $callback = [$validator, $method];
             $this->validationMap[$key] = $callback;
         }
@@ -173,9 +155,7 @@ final class Config implements \ArrayAccess
             );
         }
 
-        // phpcs:disable Inpsyde.CodeQuality.ArgumentTypeDeclaration
-        $this->validationMap[$name] = static function ($value) use ($callback): Result {
-            // phpcs:enable Inpsyde.CodeQuality.ArgumentTypeDeclaration
+        $this->validationMap[$name] = static function (mixed $value) use ($callback): Result {
             try {
                 $validated = Result::ok($callback($value));
             } catch (\Throwable $error) {
@@ -192,93 +172,88 @@ final class Config implements \ArrayAccess
      * @param mixed $offset
      * @return bool
      */
-    #[\ReturnTypeWillChange]
-    public function offsetExists($offset)
+    public function has(mixed $offset): bool
     {
-        return is_string($offset)
-            && (array_key_exists($offset, $this->raw) || array_key_exists($offset, $this->configs));
+        if (!is_string($offset)) {
+            return false;
+        }
+
+        return array_key_exists($offset, $this->raw) || array_key_exists($offset, $this->configs);
     }
 
     /**
-     * @param string $offset
+     * @param string $key
      * @return Result
      */
-    #[\ReturnTypeWillChange]
-    public function offsetGet($offset)
+    public function get(string $key): Result
     {
-        if (!$this->offsetExists($offset)) {
+        if (!$this->has($key)) {
             return Result::none();
         }
 
-        if (array_key_exists($offset, $this->configs)) {
-            return $this->configs[$offset];
+        if (array_key_exists($key, $this->configs)) {
+            return $this->configs[$key];
         }
 
-        $this->configs[$offset] = $this->validateValue($offset, $this->raw[$offset]);
-        unset($this->raw[$offset]);
+        $this->configs[$key] = $this->validateValue($key, $this->raw[$key]);
+        unset($this->raw[$key]);
 
-        return $this->configs[$offset];
+        return $this->configs[$key];
     }
 
     /**
-     * The reason for this to exist is that because steps have access to Config, adding additional
+     * The reason for this to exist is that because steps have access to Config, allowing additional
      * arbitrary values to it means steps can "communicate".
      *
-     * @param mixed $offset
+     * @param string $key
      * @param mixed $value
      * @return void
      */
-    #[\ReturnTypeWillChange]
-    public function offsetSet($offset, $value): void
+    public function set(string $key, mixed $value): void
     {
-        if (!is_string($offset)) {
-            return;
-        }
-
-        $isNew = !$this->offsetExists($offset);
-        $currentValue = $isNew ? null : $this->offsetGet($offset)->unwrapOrFallback();
+        $isNew = !$this->has($key);
+        $currentValue = $isNew ? null : $this->get($key)->unwrapOrFallback();
         $isEmpty = $currentValue === null;
         $isWritable = !$isEmpty
-            && array_key_exists($offset, self::DEFAULTS)
-            && self::DEFAULTS[$offset] === $currentValue;
+            && array_key_exists($key, self::DEFAULTS)
+            && self::DEFAULTS[$key] === $currentValue;
 
         if (!$isNew && !$isEmpty && !$isWritable) {
             throw new \BadMethodCallException(
                 sprintf(
                     '%s setting cannot be set, it already set with a non-default value.',
-                    $offset
+                    $key
                 )
             );
         }
 
-        $this->configs[$offset] = $this->validateValue($offset, $value);
+        $this->configs[$key] = $this->validateValue($key, $value);
     }
 
     /**
-     * Disabled. Class is append-only.
-     *
-     * @param string $offset
+     * @return array<string, mixed>
      */
-    #[\ReturnTypeWillChange]
-    public function offsetUnset($offset)
+    public function toArray(): array
     {
-        throw new \LogicException('Configs can\'t be unset on the fly.');
+        $data = [];
+        foreach (array_keys($this->validationMap) as $key) {
+            $default = array_key_exists($key, self::DEFAULTS) ? self::DEFAULTS[$key] : null;
+            $data[$key] = $this->get($key)->unwrapOrFallback($default);
+        }
+
+        return $data;
     }
 
     /**
      * @param string $name
      * @param mixed $value
      * @return Result
-     *
-     * phpcs:disable Inpsyde.CodeQuality.ArgumentTypeDeclaration
      */
-    private function validateValue(string $name, $value): Result
+    private function validateValue(string $name, mixed $value): Result
     {
-        // phpcs:enable Inpsyde.CodeQuality.ArgumentTypeDeclaration
-
-        /** @var null|callable(mixed):Result $method */
+        /** @var null|callable(mixed):Result $callback */
         $callback = $this->validationMap[$name] ?? null;
 
-        return $callback ? $callback($value) : Result::ok($value);
+        return is_callable($callback) ? $callback($value) : Result::ok($value);
     }
 }

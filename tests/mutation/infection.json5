@@ -1,0 +1,24 @@
+{
+    "source": {
+        "directories": ["../../src"]
+    },
+    "timeout": 10,
+    "minMsi": 85,
+    "logs": {
+        "summary": "../../build/infection/summary.log",
+        "html": "../../build/infection/report.html"
+    },
+    "testFramework": "phpunit",
+    "phpUnit": {
+        "configDir": "../.."
+    },
+    "staticAnalysisTool": "phpstan",
+    "phpStan": {
+        "configDir": "../.."
+    },
+    "mutators": {
+        "@default": true,
+        "Concat": false,
+        "global-ignoreSourceCodeByRegex": ["usleep\\(.*"]
+    }
+}

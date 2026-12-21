@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit
+    bootstrap="cases/EndToEndTestCase.php"
+    testdox="true"
+    colors="true"
+    cacheResult="false"
+    failOnRisky="true"
+    failOnWarning="true">
+
+    <testsuites>
+        <testsuite name="e2e">
+            <directory>cases</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

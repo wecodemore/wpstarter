@@ -1,0 +1,9 @@
+{
+    "name": "wpstarter-e2e/install-dropin",
+    "description": "Dropin package: WP Starter must publish install.php in the content folder.",
+    "type": "wordpress-dropin",
+    "license": "MIT",
+    "require": {
+        "composer/installers": "^2"
+    }
+}

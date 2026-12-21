@@ -11,32 +11,20 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Io;
 
-class Question
+final readonly class Question
 {
-    /**
-     * @var array<string>
-     */
-    private $lines;
+    /** @var list<string> */
+    private array $lines;
 
-    /**
-     * @var array<string, string>
-     */
-    private $answers = [];
+    /** @var array<string, string> */
+    private array $answers;
 
-    /**
-     * @var string
-     */
-    private $default = '';
+    private string $default;
 
-    /**
-     * @var array<string>|null
-     */
-    private $question;
+    /** @var list<string>  */
+    private array $question;
 
-    /**
-     * @var callable|null
-     */
-    private $validator = null;
+    private \Closure $validator;
 
     /**
      * @param array<string> $lines
@@ -50,11 +38,13 @@ class Question
         ?string $default = null
     ): Question {
 
-        $instance = new self($lines, [], null);
-        $instance->validator = $validator;
-        if ($default !== null && $validator($default)) {
-            $instance->default = $default;
+        $instanceDefault = null;
+        if (($default !== null) && $validator($default)) {
+            $instanceDefault = $default;
         }
+
+        $instance = new self($lines, [], $instanceDefault);
+        $instance->validator = $validator(...);
 
         return $instance;
     }
@@ -66,40 +56,46 @@ class Question
      */
     public function __construct(array $lines, array $answers = [], ?string $default = null)
     {
-        $this->lines = array_filter(
-            $lines,
-            static function (string $line): bool {
-                return (bool)trim($line);
+        $validLines = [];
+        foreach ($lines as $line) {
+            if (trim($line) !== '') {
+                $validLines[] = $line;
             }
-        );
+        }
+        $this->lines = $validLines;
 
-        if (!$this->lines) {
+        if ($validLines === []) {
+            $this->answers = [];
+            $this->default = '';
+
             return;
         }
 
-        $validAnswers = array_filter(
-            $answers,
-            static function (string $value, string $key): bool {
-                return trim($value) && trim($key);
-            },
-            ARRAY_FILTER_USE_BOTH
-        );
-
-        if (!$validAnswers) {
-            return;
+        $validAnswers = [];
+        $defaultKey = null;
+        foreach ($answers as $key => $value) {
+            $key = strtolower(trim($key));
+            if (($key !== '') && (trim($value) !== '')) {
+                $validAnswers[$key] = $value;
+                $defaultKey ??= $key;
+            }
         }
 
-        $validAnswers = array_change_key_case($validAnswers, CASE_LOWER);
-        $answerKeys = array_map('trim', array_keys($validAnswers));
+        $this->answers = $validAnswers;
+        if ($validAnswers === []) {
+            $this->default = $default ?? '';
 
-        $this->answers = array_combine($answerKeys, array_values($validAnswers)) ?: [];
+            return;
+        }
 
         if ($default !== null) {
             $default = strtolower(trim($default));
-            array_key_exists($default, $this->answers) or $default = null;
+            if (!array_key_exists($default, $this->answers)) {
+                $default = null;
+            }
         }
 
-        $this->default = $default ?? $answerKeys[0];
+        $this->default = $default ?? $defaultKey;
     }
 
     /**
@@ -110,8 +106,10 @@ class Question
     {
         $answer = trim($answer);
 
-        if ($this->validator) {
-            return ($this->validator)($answer) ? $answer : null;
+        if (isset($this->validator)) {
+            return ((bool) ($this->validator)($answer))
+                ? $answer
+                : null;
         }
 
         $answer = strtolower($answer);
@@ -132,37 +130,43 @@ class Question
      */
     public function defaultAnswerText(): string
     {
-        return ($this->default && $this->answers)
+        return (($this->default !== '') && ($this->answers !== []))
             ? ($this->answers[$this->default] ?? '')
             : $this->defaultAnswerKey();
     }
 
     /**
      * @return array<string>
-     *
-     * @psalm-assert array<string> $this->question
      */
     public function questionLines(): array
     {
-        if (is_array($this->question)) {
+        if (isset($this->question)) {
             return $this->question;
         }
 
-        if (!$this->lines) {
+        if ($this->lines === []) {
             $this->question = [];
 
             return [];
         }
 
-        $this->question = array_values($this->lines);
-        array_unshift($this->question, 'QUESTION:');
-        if (!$this->answers && !$this->default) {
+        $question = $this->lines;
+        array_unshift($question, 'QUESTION:');
+        if (($this->answers === []) && ($this->default === '')) {
+            $this->question = $question;
+
             return $this->question;
         }
 
-        $this->question[] = "";
-        $this->answers and $this->question[] = implode(' | ', $this->answers);
-        $this->default and $this->question[] = "Default: '{$this->default}'";
+        $question[] = "";
+        if ($this->answers !== []) {
+            $question[] = implode(' | ', $this->answers);
+        }
+        if ($this->default !== '') {
+            $question[] = "Default: '{$this->default}'";
+        }
+
+        $this->question = $question;
 
         return $this->question;
     }

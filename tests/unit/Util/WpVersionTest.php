@@ -11,162 +11,149 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Tests\Unit\Util;
 
-use Composer\Package\PackageInterface;
-use WeCodeMore\WpStarter\Tests\TestCase;
+use Composer\Package\Package;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use WeCodeMore\WpStarter\Io\Io;
+use WeCodeMore\WpStarter\Tests\TestCase;
+use WeCodeMore\WpStarter\Tests\TestIo;
 use WeCodeMore\WpStarter\Util\PackageFinder;
 use WeCodeMore\WpStarter\Util\WpVersion;
 
+#[CoversClass(WpVersion::class)]
 class WpVersionTest extends TestCase
 {
-    /**
-     * @test
-     * @dataProvider versionsDataProvider
-     */
-    public function testNormalize(string $input, string $expected): void
+    #[Test]
+    #[DataProvider('provideVersions')]
+    public function normalizesVersions(string $input, string $expected): void
     {
         static::assertSame($expected, WpVersion::normalize($input));
     }
 
-    /**
-     * @test
-     */
-    public function testDiscoverFindsNothingIfNoPackages(): void
+    #[Test]
+    public function discoverReturnsNormalizedVersionOfWordPressPackage(): void
     {
-        $packageFinder = \Mockery::mock(PackageFinder::class);
-        $packageFinder->expects('findByType')
-            ->with(WpVersion::WP_PACKAGE_TYPE)
-            ->andReturn([]);
+        $io = new TestIo();
+        $wpVersion = $this->factoryWpVersion($io, null, '6.4.2.0');
 
-        $io = \Mockery::mock(Io::class);
-        $io->allows('writeErrorBlock');
-        $wpVer = new WpVersion($packageFinder, $io);
+        static::assertSame('6.4.2', $wpVersion->discover());
+        static::assertSame('', $io->allOutput());
+    }
 
-        static::assertSame('', $wpVer->discover());
+    #[Test]
+    public function discoverAcceptsMinimumVersion(): void
+    {
+        $wpVersion = $this->factoryWpVersion(new TestIo(), null, WpVersion::MIN_WP_VERSION);
+
+        static::assertSame(WpVersion::MIN_WP_VERSION . '.0', $wpVersion->discover());
+    }
+
+    #[Test]
+    public function discoverFailsWithoutWordPressPackage(): void
+    {
+        $io = new TestIo();
+        $wpVersion = $this->factoryWpVersion($io, null);
+
+        static::assertSame('', $wpVersion->discover());
+        static::assertMatchesRegularExpression('/no wordpress.+found/is', $io->allOutput());
+    }
+
+    #[Test]
+    public function discoverFailsWithMoreWordPressPackages(): void
+    {
+        $io = new TestIo();
+        $wpVersion = $this->factoryWpVersion($io, null, '6.4.0.0', '6.3.0.0');
+
+        static::assertSame('', $wpVersion->discover());
+        static::assertMatchesRegularExpression('/more.+core packages/is', $io->allOutput());
+    }
+
+    #[Test]
+    public function discoverUsesFallbackForNonNumericVersion(): void
+    {
+        $io = new TestIo();
+        $wpVersion = $this->factoryWpVersion($io, '6.1', 'dev-master');
+
+        static::assertSame('6.1.0', $wpVersion->discover());
+        static::assertSame('', $io->allOutput());
+    }
+
+    #[Test]
+    public function discoverIgnoresFallbackForNumericVersion(): void
+    {
+        $wpVersion = $this->factoryWpVersion(new TestIo(), '6.1', '6.4.0.0');
+
+        static::assertSame('6.4.0', $wpVersion->discover());
+    }
+
+    #[Test]
+    public function discoverFailsForNonNumericVersionWithoutFallback(): void
+    {
+        $io = new TestIo();
+        $wpVersion = $this->factoryWpVersion($io, null, 'dev-master');
+
+        static::assertSame('', $wpVersion->discover());
+        static::assertMatchesRegularExpression('/no valid wp version/i', $io->allOutput());
+    }
+
+    #[Test]
+    public function discoverFailsForTooOldVersion(): void
+    {
+        $io = new TestIo();
+        $wpVersion = $this->factoryWpVersion($io, null, '4.7.9.0');
+
+        static::assertSame('', $wpVersion->discover());
+        static::assertMatchesRegularExpression('/4\.7\.9.+lower than/is', $io->allOutput());
     }
 
     /**
-     * @test
+     * @return iterable<string, array{string, string}>
      */
-    public function testDiscoverFindsWordPressPackage(): void
+    public static function provideVersions(): iterable
     {
-        $packageFinder = \Mockery::mock(PackageFinder::class);
-        $io = \Mockery::mock(Io::class);
-        $wpVer = new WpVersion($packageFinder, $io);
-
-        $package1 = \Mockery::mock(PackageInterface::class);
-        $package1->expects('getVersion')->andReturn('4.8');
-
-        $packageFinder->expects('findByType')
-            ->with(WpVersion::WP_PACKAGE_TYPE)
-            ->andReturn([$package1]);
-
-        static::assertSame('4.8.0', $wpVer->discover());
+        yield 'zero' => ['0', '0.0.0'];
+        yield 'zero two parts' => ['0.0', '0.0.0'];
+        yield 'zero four parts' => ['0.0.0.0', '0.0.0'];
+        yield 'major only' => ['1', '1.0.0'];
+        yield 'major minor' => ['1.1', '1.1.0'];
+        yield 'full' => ['1.2.3', '1.2.3'];
+        yield 'four parts' => ['1.2.3.4', '1.2.3'];
+        yield 'major with suffix' => ['1-alpha', '1.0.0'];
+        yield 'minor with suffix' => ['1.1-beta', '1.1.0'];
+        yield 'full with suffix' => ['1.2.3-alpha1', '1.2.3'];
+        yield 'numeric suffix' => ['1.2.3-456', '1.2.3'];
+        yield 'four parts numeric suffix' => ['1.2.3.4-789', '1.2.3'];
+        yield 'leading zeros' => ['06.01', '6.1.0'];
+        yield 'big numbers' => ['9.9.9999', '9.9.9999'];
+        yield 'dev' => ['9999999-dev', '9999999.0.0'];
+        yield 'empty' => ['', ''];
+        yield 'leading letter' => ['a3.5', ''];
+        yield 'dev branch' => ['dev-master', ''];
     }
 
     /**
-     * @test
+     * @param TestIo $io
+     * @param string|null $fallback
+     * @param string ...$packageVersions
+     * @return WpVersion
      */
-    public function testDiscoverForDevWordPress(): void
-    {
-        $packageFinder = \Mockery::mock(PackageFinder::class);
-        $io = \Mockery::mock(Io::class);
-        $io->allows('writeErrorBlock');
-        $wpVer = new WpVersion($packageFinder, $io);
+    private function factoryWpVersion(
+        TestIo $io,
+        ?string $fallback,
+        string ...$packageVersions
+    ): WpVersion {
 
-        $package1 = \Mockery::mock(PackageInterface::class);
-        $package1->expects('getVersion')->andReturn('99999-dev');
+        $packages = [];
+        foreach ($packageVersions as $i => $version) {
+            $package = new Package("test/wordpress-{$i}", $version, $version);
+            $package->setType(WpVersion::WP_PACKAGE_TYPE);
+            $packages[] = $package;
+        }
 
-        $packageFinder->expects('findByType')
-            ->with(WpVersion::WP_PACKAGE_TYPE)
-            ->andReturn([$package1]);
+        $finder = \Mockery::mock(PackageFinder::class);
+        $finder->allows('findByType')->with(WpVersion::WP_PACKAGE_TYPE)->andReturn($packages);
 
-        static::assertSame('99999.0.0', $wpVer->discover());
-    }
-
-    /**
-     * @test
-     */
-    public function testDiscoverSuccessForDevNumericVersion(): void
-    {
-        $packageFinder = \Mockery::mock(PackageFinder::class);
-        $io = \Mockery::mock(Io::class);
-        $wpVer = new WpVersion($packageFinder, $io);
-
-        $package1 = \Mockery::mock(PackageInterface::class);
-        $package1->expects('getVersion')->andReturn('4.8-alpha1');
-
-        $packageFinder->expects('findByType')
-            ->with(WpVersion::WP_PACKAGE_TYPE)
-            ->andReturn([$package1]);
-
-        static::assertSame('4.8.0', $wpVer->discover());
-    }
-
-    /**
-     * @test
-     */
-    public function testDiscoverReturnsEmptyIfWpVerIsTooOld(): void
-    {
-        $packageFinder = \Mockery::mock(PackageFinder::class);
-        $io = \Mockery::mock(Io::class);
-        $io->allows('writeErrorBlock');
-        $wpVer = new WpVersion($packageFinder, $io);
-
-        $package1 = \Mockery::mock(PackageInterface::class);
-        $package1->expects('getVersion')->andReturn('1');
-
-        $packageFinder->expects('findByType')
-            ->with(WpVersion::WP_PACKAGE_TYPE)
-            ->andReturn([$package1]);
-
-        static::assertSame('', $wpVer->discover());
-    }
-
-    /**
-     * @test
-     */
-    public function testDiscoverPrintsErrorForMoreWordPressPackages(): void
-    {
-        $packageFinder = \Mockery::mock(PackageFinder::class);
-        $io = \Mockery::mock(Io::class);
-        $io->allows('writeErrorBlock');
-        $wpVer = new WpVersion($packageFinder, $io);
-
-        $package1 = \Mockery::mock(PackageInterface::class);
-        $package2 = clone $package1;
-        $package1->expects('getVersion')->andReturn('5');
-        $package2->expects('getVersion')->andReturn('5');
-
-        $packageFinder->expects('findByType')
-            ->with(WpVersion::WP_PACKAGE_TYPE)
-            ->andReturn([$package1, $package2]);
-
-        static::assertSame('', $wpVer->discover());
-    }
-
-    /**
-     * @return list<array{string, string}>
-     */
-    public static function versionsDataProvider(): array
-    {
-        return [
-            ['0', '0.0.0'],
-            ['0.0', '0.0.0'],
-            ['0.0.0', '0.0.0'],
-            ['0.0.0.0', '0.0.0'],
-            ['1', '1.0.0'],
-            ['1.1', '1.1.0'],
-            ['1.2.3', '1.2.3'],
-            ['1.2.3.4', '1.2.3'],
-            ['1-alpha', '1.0.0'],
-            ['1.1-beta', '1.1.0'],
-            ['1.2.3-alpha1', '1.2.3'],
-            ['1.2.3-456', '1.2.3'],
-            ['1.2.3.4-789', '1.2.3'],
-            ['', ''],
-            ['a3.5', ''],
-            ['9.9.9999', '9.9.9999'],
-        ];
+        return new WpVersion($finder, new Io($io), $fallback);
     }
 }

@@ -1,0 +1,58 @@
+{
+    "name": "wpstarter-e2e/cli-commands",
+    "description": "WP Starter e2e tets, scenario 5.",
+    "type": "project",
+    "license": "MIT",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "/wpstarter",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "wecodemore/wpstarter": "4.x-dev"
+                }
+            }
+        }
+    ],
+    "require": {
+        "roots/wordpress": "*",
+        "wecodemore/wpstarter": "4.x-dev"
+    },
+    "config": {
+        "allow-plugins": {
+            "composer/installers": true,
+            "roots/wordpress-core-installer": true,
+            "wecodemore/wpstarter": true
+        }
+    },
+    "extra": {
+        "wordpress-install-dir": "wp",
+        "wpstarter": {
+            "prevent-overwrite": true,
+            "env-example": false,
+            "custom-steps": [
+                "WpStarterE2e\\Cli\\AlphaStep",
+                "WpStarterE2e\\Cli\\BetaStep"
+            ],
+            "command-steps": {
+                "e2e-gamma": "WpStarterE2e\\Cli\\GammaStep"
+            },
+            "skip-steps": ["BetaStep"],
+            "scripts": {
+                "post-checkpaths": "WpStarterE2e\\Cli\\Tracker::ran",
+                "post-wpconfig": "WpStarterE2e\\Cli\\Tracker::ran",
+                "post-index": "WpStarterE2e\\Cli\\Tracker::ran",
+                "post-flushenvcache": "WpStarterE2e\\Cli\\Tracker::ran",
+                "post-build-mu-loader": "WpStarterE2e\\Cli\\Tracker::ran",
+                "post-envexample": "WpStarterE2e\\Cli\\Tracker::ran",
+                "post-dropins": "WpStarterE2e\\Cli\\Tracker::ran",
+                "post-movecontent": "WpStarterE2e\\Cli\\Tracker::ran",
+                "post-publishcontentdev": "WpStarterE2e\\Cli\\Tracker::ran",
+                "post-wpcliconfig": "WpStarterE2e\\Cli\\Tracker::ran",
+                "post-vcsignorecheck": "WpStarterE2e\\Cli\\Tracker::ran",
+                "post-AlphaStep": "WpStarterE2e\\Cli\\Tracker::ran"
+            }
+        }
+    }
+}

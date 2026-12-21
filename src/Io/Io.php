@@ -16,26 +16,16 @@ use Composer\IO\IOInterface;
 /**
  * Wrapper around Composer IO with helper for WP Starter specific input and output.
  */
-class Io
+final readonly class Io
 {
     /**
-     * @var IOInterface
-     */
-    private $io;
-
-    /**
-     * @var Formatter
-     */
-    private $formatter;
-
-    /**
      * @param IOInterface $io
-     * @param Formatter|null $formatter
+     * @param Formatter $formatter
      */
-    public function __construct(IOInterface $io, ?Formatter $formatter = null)
-    {
-        $this->io = $io;
-        $this->formatter = $formatter ?: new Formatter();
+    public function __construct(
+        private IOInterface $io,
+        private Formatter $formatter = new Formatter()
+    ) {
     }
 
     /**
@@ -45,7 +35,7 @@ class Io
     public function writeSuccess(string $message): void
     {
         $lines = $this->formatter->createListWithPrefix('  - <info>[OK]</info>', $message);
-        array_map([$this->io, 'write'], $lines);
+        array_map($this->io->write(...), $lines);
     }
 
     /**
@@ -58,15 +48,12 @@ class Io
     }
 
     /**
-     * @param  string $message
+     * @param  string $line
      * @return bool
      */
-    public function writeComment(string $message): bool
+    public function writeComment(string $line): bool
     {
-        $lines = $this->formatter->ensureDefaultLinesLength($message);
-        foreach ($lines as $line) {
-            $this->io->write("  <comment>{$line}</comment>");
-        }
+        $this->writeNormalized($line, type: 'comment', verbose: false, error: false);
 
         return true;
     }
@@ -77,10 +64,7 @@ class Io
      */
     public function writeCommentIfVerbose(string $line): bool
     {
-        $lines = $this->formatter->ensureDefaultLinesLength($line);
-        foreach ($lines as $line) {
-            $this->io->write("  <comment>{$line}</comment>", true, IOInterface::VERBOSE);
-        }
+        $this->writeNormalized($line, type: 'comment', verbose: true, error: false);
 
         return true;
     }
@@ -100,10 +84,7 @@ class Io
      */
     public function writeError(string $line): void
     {
-        $lines = $this->formatter->ensureDefaultLinesLength($line);
-        foreach ($lines as $line) {
-            $this->io->writeError("  <fg=red>{$line}</>");
-        }
+        $this->writeNormalized($line, type: 'error', verbose: false, error: true);
     }
 
     /**
@@ -112,7 +93,7 @@ class Io
      */
     public function writeErrorIfVerbose(string $line): void
     {
-        $this->io->writeError("  <fg=red>{$line}</>", true, IOInterface::VERBOSE);
+        $this->writeNormalized($line, type: 'error', verbose: true, error: true);
     }
 
     /**
@@ -126,23 +107,58 @@ class Io
 
     /**
      * @param string $line
+     * @param bool $error
      * @return void
      */
-    public function write(string $line): void
+    public function write(string $line, bool $error = false): void
     {
-        $lines = $this->formatter->ensureDefaultLinesLength($line);
-        foreach ($lines as $line) {
-            $this->io->write("  {$line}");
-        }
+        $this->writeNormalized($line, type: 'normal', verbose: false, error: $error);
     }
 
     /**
      * @param string $line
+     * @param bool $error
      * @return void
      */
-    public function writeIfVerbose(string $line): void
+    public function writeIfVerbose(string $line, bool $error = false): void
     {
-        $this->io->write("  {$line}", true, IOInterface::VERBOSE);
+        $this->writeNormalized($line, type: 'normal', verbose: true, error: $error);
+    }
+
+    /**
+     * @param string $line
+     * @param string $type
+     * @param bool $verbose
+     * @param bool $error
+     *
+     * @return void
+     */
+    private function writeNormalized(string $line, string $type, bool $verbose, bool $error = false): void
+    {
+        $verbosity = $verbose ? IOInterface::VERBOSE : IOInterface::NORMAL;
+
+        if ($line === '') {
+            $error
+                ? $this->io->writeError($line, verbosity: $verbosity)
+                : $this->io->write($line, verbosity: $verbosity);
+            return;
+        }
+
+        $isList = str_starts_with(ltrim($line), '- ');
+        $tags = match ($type) {
+            'error' => ['<fg=red>', '</>'],
+            'comment' => ['<comment>', '</comment>'],
+            default => ['', '']
+        };
+
+        $lines = $this->formatter->ensureDefaultLinesLength($line);
+        foreach ($lines as $i => $line) {
+            $prefix = (($i > 0) && $isList) ? '    ' : '  ';
+            $fullLine = $prefix . $tags[0] . $line . $tags[1];
+            $error
+                ? $this->io->writeError($fullLine, verbosity: $verbosity)
+                : $this->io->write($fullLine, verbosity: $verbosity);
+        }
     }
 
     /**
@@ -157,7 +173,9 @@ class Io
     {
         $question = new Question($lines, ['y' => '[Y]es', 'n' => '[N]o'], $default ? 'y' : 'n');
         $answer = $this->ask($question);
-        $answer or $answer = $question->defaultAnswerKey();
+        if (($answer ?? '') === '') {
+            $answer = $question->defaultAnswerKey();
+        }
 
         return $answer === 'y';
     }
@@ -168,14 +186,11 @@ class Io
      *
      * @param Question $question
      * @return string|null
-     *
-     * phpcs:disable Inpsyde.CodeQuality.ReturnTypeDeclaration
-     * phpcs:disable Generic.Metrics.NestingLevel
      */
-    public function ask(Question $question)
+    public function ask(Question $question): ?string
     {
         $lines = $question->questionLines();
-        if (!$lines) {
+        if ($lines === []) {
             return null;
         }
 
@@ -202,13 +217,13 @@ class Io
             }
 
             return $answer;
-        } catch (\Exception $exception) {
+        } catch (\Throwable $exception) {
             if ($exception !== $tooMuchTriesException) {
                 throw $exception;
             }
 
             $default = $question->defaultAnswerKey();
-            if ($default) {
+            if ($default !== '') {
                 $this->writeError($exception->getMessage());
                 $defaultText = $question->defaultAnswerText();
                 $this->writeError("Going to use default: \"{$defaultText}\".");
@@ -292,7 +307,7 @@ class Io
      * @param bool $centered
      * @param bool $isError
      * @param string ...$lines
-     * @return bool
+     * @return void
      */
     private function writeColorBlock(
         string $background,
@@ -300,7 +315,7 @@ class Io
         bool $centered,
         bool $isError,
         string ...$lines
-    ): bool {
+    ): void {
 
         $before = "<bg={$background};fg={$frontground}>";
 
@@ -309,7 +324,5 @@ class Io
             : $this->formatter->createFilledBlock($before, '</>', ...$lines);
 
         $isError ? $this->io->writeError($block) : $this->io->write($block);
-
-        return !$isError;
     }
 }

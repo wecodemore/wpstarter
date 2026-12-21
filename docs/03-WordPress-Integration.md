@@ -14,17 +14,17 @@ nav_order: 3
 
 ## Include WordPress in the project
 
-Considering that WordPress has no official support for Composer, there's also no official way to integrate WordPress with Composer.
+Since WordPress has no official support for Composer, there's also no official way to integrate the two.
 
-One way to do it is **treating WordPress as a dependency**, like any other dependency.
+One way to do it is **treating WordPress as a dependency**, like any other.
 
-To date, WordPress does not officially provide a Composer compatible repository of WordPress core (basically having a `composer.json`).
+To date, WordPress does not officially provide a Composer-compatible repository of WordPress core (basically, one with a `composer.json`).
 
-The most used non-official package with Composer support is maintained by [Roots](https://roots.io/), that has almost multiple millions of downloads from [packagist.org](https://packagist.org/packages/roots/wordpress).
+The most used unofficial package with Composer support is maintained by [Roots](https://roots.io/), and it has millions of downloads from [packagist.org](https://packagist.org/packages/roots/wordpress).
 
-That said, **WP Starter does not declare any of those packages** as a dependency, allowing for the use of custom packages or even bypassing the  installation of WordPress entirely.
+That said, **WP Starter does not declare any of those packages** as a dependency, allowing the use of custom packages or even bypassing the installation of WordPress entirely.
 
-For example, an alternative way could be to use Composer [repositories](https://getcomposer.org/doc/05-repositories.md) settings to build a custom package using the official zip distribution:
+For example, an alternative is to use the Composer [repositories](https://getcomposer.org/doc/05-repositories.md) settings to build a custom package using the official zip distribution:
 
 ```json
 {
@@ -34,31 +34,31 @@ For example, an alternative way could be to use Composer [repositories](https://
       "type": "package",
       "package": {
         "name": "wordpress/wordpress",
-        "version": "6.1.1",
+        "version": "7.2",
         "dist": {
-          "url": "https://wordpress.org/wordpress-6.1.1-no-content.zip",
+          "url": "https://wordpress.org/wordpress-7.2-no-content.zip",
           "type": "zip"
         }
       }
     }
   ],
   "require": {
-    "wecodemore/wpstarter": "^3",
-    "wordpress/wordpress": "6.1.1"
+    "wecodemore/wpstarter": "^4",
+    "wordpress/wordpress": "7.2"
   }
 }
 ```
 
-Yet more ways to install WordPress could include using a [custom package](https://getcomposer.org/doc/articles/handling-private-packages-with-satis.md), or make use of the [wp-downloader](https://github.com/wecodemore/wp-downloader) Composer plugin.
+Other ways to install WordPress include using a [custom package](https://getcomposer.org/doc/articles/handling-private-packages-with-satis.md) or the [wp-downloader](https://github.com/wecodemore/wp-downloader) Composer plugin.
 
-Please note: if WordPress is **not** installed as Composer package (and that's the case when using [wp-downloader](https://github.com/wecodemore/wp-downloader)) then it is necessary to set WP Starter setting `{ "require-wp": false }` to prevent WP Starter complaining about not WordPress found.
+Please note: if WordPress is **not** installed as a Composer package (which is the case when using [wp-downloader](https://github.com/wecodemore/wp-downloader)), it is necessary to set the WP Starter setting `{ "require-wp": false }` to prevent WP Starter from complaining about not finding WordPress.
 
 
 ### Dealing with default content
 
-When WordPress is installed using a core package like the [one](https://packagist.org/packages/johnpbloch/wordpress) from [John P. Bloch](https://johnpbloch.com/), the package comes with default themes and plugins ( "Hello Dolly").
+When WordPress is installed using a core package built from the full WordPress distribution (and not from the "*no-content*" one), the package comes with default themes and plugins ("Hello Dolly").
 
-In WP Starter installations the "wp-content" folder is a separate folder, and so themes and plugins hat comes with a WordPress package are not recognized.
+In WP Starter installations, the "wp-content" folder is separate, so the themes and plugins that come with a WordPress package are not recognized.
 
 WP Starter provides an option to register default themes shipped with core packages, so that they can be recognized:
 
@@ -72,58 +72,66 @@ WP Starter provides an option to register default themes shipped with core packa
 }
 ```
 
-There's also the `move-content` option that when set to `true` tells WP Starter to moves the entire `wp-content` folder shipped with a WordPress package into the project's content folder.
+There's also the `move-content` option that, when set to `true`, tells WP Starter to move the entire `wp-content` folder shipped with a WordPress package into the project's content folder.
 
-If there's no interest in default plugin/themes, the suggested approach is to use the [Root's package](https://roots.io/), [wp-downloader](https://github.com/wecodemore/wp-downloader), or a custom package that points to a "*no-content*" WordPress distribution.
+If there's no interest in default plugins/themes, the suggested approach is to use the [Roots package](https://roots.io/), [wp-downloader](https://github.com/wecodemore/wp-downloader), or a custom package that points to a "*no-content*" WordPress distribution.
 
 
 
 ## WP Starter `wp-config` interactions
 
-When WP Starter finishes its job it leaves the project folder ready to be used, but WP Starter code does **not** interact with WordPress after its job is done.
+When WP Starter finishes its job, it leaves the project folder ready to be used, and WP Starter code does **not** interact with WordPress afterward.
 
-However, the `wp-config.php` that WP Starter generates it is a different from the standard one, and introduces a few WP Starter-specific functionalities.
+However, the `wp-config.php` that WP Starter generates is different from the standard one and introduces a few WP Starter-specific features.
 
-It is important to say that everything in this section will refer to the `wp-config.php` file generated by WP Starter using _default template_, but as better explained in the [*"WP Starter Steps"* chapter](05-WP-Starter-Steps.md), WP Starter templates can be customized, and if that happens for the `wp-config.php` template, there's no way to tell if the functionalities described in this chapter will be there or not.
+Note that everything in this section refers to the `wp-config.php` file generated by WP Starter using the _default template_. As explained in the [*"WP Starter Steps"* chapter](05-WP-Starter-Steps.md), WP Starter templates can be customized, and if the `wp-config.php` template is customized, there's no way to tell whether the features described in this chapter will be there.
+
+
+
+### Where `wp-config.php` is saved
+
+WordPress looks for `wp-config.php` in its own folder (`ABSPATH`) or in the parent of it. In a WP Starter project, the parent of the WordPress folder is usually the webroot (in the [sample `composer.json`](06-A-Commented-Sample-Composer-Json.md) it is the `/public` folder).
+
+To keep the file containing all the configuration out of the webroot, WP Starter saves the generated `wp-config.php` in the **project root** folder. When the project root is not the parent of the WordPress folder (where WordPress would find it), WP Starter also saves in the latter a small "loader" `wp-config.php` (built from the `wp-config-loader.php` template) that only defines a `WP_STARTER_WP_CONFIG_PATH` constant and requires the `wp-config.php` in the project root.
+
+When the parent of the WordPress folder is the project root, there's a single `wp-config.php` in the project root.
+
+**Compatibility mode**: older WP Starter versions saved the generated `wp-config.php` in the parent of the WordPress folder. When the project root is not the parent of the WordPress folder and that folder already contains a `wp-config.php` generated by WP Starter, WP Starter keeps writing the full `wp-config.php` there, and no loader file is created.
 
 
 
 ### Environment
 
-In the [*"Environment Variables"* chapter](02-Environment-Variables.md) we presented how WP Starter sets WordPress constants from env variables. WP Starter does it via code placed in the  `wp-config.php` generated by WP Starter.
-
-Beside the environment variables named after WordPress constants, there are a few more env variables that have a special meaning for WP Starter WordPress installations.
+Besides the environment variables named after WordPress constants, described in  [*"Environment Variables"* chapter](02-Environment-Variables.md) there are a few more env variables that have a special meaning for WP Starter WordPress installations.
 
 #### WP_ENVIRONMENT_TYPE / WP_ENV
 
-`WP_ENVIRONMENT_TYPE` is an environment variable supported by WordPress, and can also be used by WP Starter to determine the current application environment, for example "*production*", "*staging*", and so on.
+`WP_ENVIRONMENT_TYPE` is an environment variable supported by WordPress, and WP Starter can also use it to determine the current application environment, for example "*production*", "*staging*", and so on.
 
-Support for `WP_ENVIRONMENT_TYPE` environment variable was added in WordPress core with version 5.5, and WP Starter started using it since then.
+Support for the `WP_ENVIRONMENT_TYPE` environment variable was added in WordPress 5.5, and WP Starter has used it ever since.
 
-Before that, WP Starter used the environment variable `WP_ENV`, and `WORDPRESS_ENV` was used in WP Starter v1.
+Before that, WP Starter used the `WP_ENV` environment variable, and WP Starter v1 used `WORDPRESS_ENV`.
 
-For backward compatibility reasons, both `WP_ENV` and `WORDPRESS_ENV` are still supported, and in case those are used, WP Starter will _also_ set the `WP_ENVIRONMENT_TYPE` constant to ensure compatibility with WordPress 5.5+.
-
-This means that projects that are already using `WP_ENV` or `WORDPRESS_ENV` can upgrade to latest WP Starter without any need to change environment variables and get support for latest WordPress.
+For backward compatibility, both `WP_ENV` and `WORDPRESS_ENV` are still supported, and when they are used, WP Starter will _also_ set the `WP_ENVIRONMENT_TYPE` constant to ensure compatibility with WordPress 5.5+.
 
 ##### WP Starter environment VS WordPress environment
 
-WordPress does not allow arbitrary values for `WP_ENVIRONMENT_TYPE`, in fact it  requires the value of that variable to be one of:
+WordPress does not allow arbitrary values for `WP_ENVIRONMENT_TYPE`; it requires the value to be one of:
 
 - `"local"`
 - `"development"`
 - `"staging"`
 - `"production"`
 
-Setting `WP_ENVIRONMENT_TYPE` to anything else, will make [`wp_get_environment_type()`](https://developer.wordpress.org/reference/functions/wp_get_environment_type/) function return the default "*production*".
+Setting `WP_ENVIRONMENT_TYPE` to anything else will make the [`wp_get_environment_type()`](https://developer.wordpress.org/reference/functions/wp_get_environment_type/) function return the default "*production*".
 
-Unlike WordPress, WP Starter does not limit environment to specific values, and in the case a value not supported by WordPress is used, to maximize compatibility, WP Starter will try to "map" different values to one of those supported by WP.
+Unlike WordPress, WP Starter does not limit the environment to specific values. When a value not supported by WordPress is used, WP Starter tries to "map" it to one of those supported by WP, to maximize compatibility.
 
-For example, setting `WP_ENVIRONMENT_TYPE` env variable to `"develop"` WP Starter will define a `WP_ENVIRONMENT_TYPE` constant having `"development"` as value.
+For example, if the `WP_ENVIRONMENT_TYPE` env variable is set to `"develop"`, WP Starter will define a `WP_ENVIRONMENT_TYPE` constant with `"development"` as its value.
 
 The original `"develop"` value will be available in the `WP_ENV` constant.
 
-In the case WP Starter is not able to map an environment to a value supported by WordPress, the original value will be available in both `WP_ENVIRONMENT_TYPE` and `WP_ENV`, but the WordPress [`wp_get_environment_type`](https://developer.wordpress.org/reference/functions/wp_get_environment_type/)  function will return `"production"` because that is the default value used by WordPress.
+If WP Starter is not able to map an environment to a value supported by WordPress, the original value will be available in `WP_ENV`, while `WP_ENVIRONMENT_TYPE` will be set to `"production"`, because that is the default value used by the WordPress [`wp_get_environment_type`](https://developer.wordpress.org/reference/functions/wp_get_environment_type/) function.
 
 Let's clarify with an example. If a project sets an env variable like this:
 
@@ -140,7 +148,7 @@ define('WP_ENV', 'preprod');
 
 WP Starter was able to map `"preprod"` to the WordPress-supported `"staging"` value, and thanks to that, `wp_get_environment_type()` will correctly return `"staging"`.
 
-The "mapping" happens by looking for alias according to the following table:
+The "mapping" happens by looking for aliases according to the following table:
 
 | `WP_ENVIRONMENT_TYPE `/ `WP_ENV` | WP-supported value |
 |----------------------------------|--------------------|
@@ -163,9 +171,18 @@ The "mapping" happens by looking for alias according to the following table:
 | live                             | production         |
 | public                           | production         |
 
-Moreover, if the  `WP_ENVIRONMENT_TYPE` (`WP_ENV` / `WORDPRESS_ENV`) environment variable value _contains_ one of the supported values, it will be mapped to it, for example `"production-1"` will be mapped to `"production"`  or `"uat-us-1"` will be mapped to `"staging"`.
+The values in the table, as well as the four WordPress-supported values, are matched case-insensitively.
 
-**Please note**: when in this docs we refer to _WP Starter environment_ we refer to what's defined in "original" value defined in `WP_ENVIRONMENT_TYPE`/`WP_ENV`/ `WORDPRESS_ENV` and not to the "mapped" value. That is relevant for "environment-specific" files, that will be introduced below.
+Moreover, if the `WP_ENVIRONMENT_TYPE` (`WP_ENV` / `WORDPRESS_ENV`) environment variable value _contains_ one of the values in the table (or one of the four WordPress-supported values) as a separate "word", it will be mapped to it. A "word" is delimited by the start or the end of the value or by any character that is not a letter. For example:
+
+- `"production-1"` will be mapped to `"production"`
+- `"uat-us-1"` will be mapped to `"staging"`
+- `"my_dev"` will be mapped to `"development"`
+- `"my_devone"` will **not** be mapped to `"development"` ("dev" is followed by a letter), so it will be mapped to the default `"production"`
+
+Values are checked in the order of the table above, with `"local"` checked first and each WordPress-supported value checked right before its aliases (so `"development"` before `"dev"`, `"staging"` before `"stage"`, and `"production"` before `"prod"`). The first match wins, so `"test-production"` will be mapped to `"staging"`.
+
+**Please note**: when these docs refer to the _WP Starter environment_, they mean the "original" value, lowercased, of the first non-empty variable among `WP_ENV`, `WORDPRESS_ENV`, and `WP_ENVIRONMENT_TYPE` (in this order), not the "mapped" value. When none of them is set, the WP Starter environment is `"production"`. This is relevant for the "environment-specific" files introduced below.
 
 Another example. If a project sets an environment variable like this:
 
@@ -180,11 +197,11 @@ define('WP_ENVIRONMENT_TYPE', 'production');
 define('WP_ENV', 'something_very_custom');
 ```
 
-WP Starter was not able to map `"something_very_custom"` to any of the four environment types supported by WordPress, so it stored "*production*" in `WP_ENVIRONMENT_TYPE` constant, because that's the WordPress default.
+WP Starter was not able to map `"something_very_custom"` to any of the four environment types supported by WordPress, so it stored "*production*" in the `WP_ENVIRONMENT_TYPE` constant, because that's the WordPress default.
 
-It must be noted that is possible to use a custom WP Starter-specific environment and a WordPress-compatible environment by setting _both_ `WP_ENV` and `WP_ENVIRONMENT_TYPE`. 
+Note that it is possible to use both a custom WP Starter-specific environment and a WordPress-compatible environment by setting _both_ `WP_ENV` and `WP_ENVIRONMENT_TYPE`.
 
-For example, having an environment like this:
+For example, with an environment like this:
 
 ```bash
 WP_ENV=something_very_custom
@@ -202,44 +219,45 @@ define('WP_ENV', 'something_very_custom');
 
 ##### Environment-specific files
 
-After environment variables are loaded (via either _actual_ environment or via env file) WP Starter will look, in the same directory where it looks for "main" env file (by default project root), for two environment-specific files whose name depends on the value of `WP_ENV` constant.
+After environment variables are loaded (via either the _actual_ environment or an env file), WP Starter looks, in the same directory where it looks for the "main" env file (by default, the project root), for two environment-specific files whose names depend on the WP Starter environment, that is, the lowercased value of the first non-empty variable among `WP_ENV`, `WORDPRESS_ENV`, and `WP_ENVIRONMENT_TYPE` (the same value WP Starter stores in the `WP_ENV` constant).
 
 They are:
 
-- an **env file** named  **`{$envFile}.{$environment}`**, where `$envFile` is the name of the "main" env file (by default `.env`) and `$environment` is the value of  `WP_ENV`.
-- a **PHP file** named like **`{$environment}.php`**, where `$environment` is the value of `WP_ENV` constant.
+- an **env file** named **`{$envFile}.{$environment}`**, where `$envFile` is the name of the "main" env file (by default `.env`) and `$environment` is the WP Starter environment. This file is not loaded when the environment is `"example"`.
+- a **PHP file** named like **`{$environment}.php`**, where `$environment` is the WP Starter environment. This file is searched for in the folder set via the `env-bootstrap-dir` setting, if any, otherwise in the same folder as the env file.
 
 ###### Environment-specific env file
 
-If the environment-specific env file is found, it will be loaded, and all the env variables defined there will be merged with anything already loaded (via either actual environment or via main env file).
+If the environment-specific env file is found, it is loaded, and all the env variables defined there are merged with anything already loaded (via either the actual environment or the main env file).
 
-Note that environment-specific env file can overwrite variables in main env file, but variables defined in actual environment will always "win" over variables defined in env files.
+Note that the environment-specific env file can overwrite variables in the main env file, but variables defined in the actual environment always "win" over variables defined in env files.
 
 ###### Environment-specific PHP file
 
-If the environment-specific PHP file is found it is just included. This allows for advanced per-environment settings.
+If the environment-specific PHP file is found, it is simply included. This allows for advanced per-environment settings.
 
-To make such an configuration that involves WordPress, the `{$environment}.php` file will likely need to use WordPress hooks, and that is possible because WP Starter loads the `wp-includes/plugin.php` early, before the rest of WP is loaded. More on this below.
+For configuration that involves WordPress, the `{$environment}.php` file will likely need to use WordPress hooks. That is possible because WP Starter loads `wp-includes/plugin.php` early, before the rest of WP is loaded. More on this below.
 
 
 
 ##### Default environments
 
-If the WP Starter environment is one of the following values:
+Based on the WordPress environment type, that is, the "mapped" value stored in the `WP_ENVIRONMENT_TYPE` constant (see above), which is always one of the following values:
 
 - `"local"`
 - `"development"`
 - `"staging"`
 - `"production"`
 
-WP Starter will setup WordPress debug-related PHP constants accordingly.
+WP Starter sets up WordPress debug-related PHP constants accordingly.
 
 The code that does that looks like this:
 
 ```php
-switch ($environment) {
+switch (WP_ENVIRONMENT_TYPE) {
     case 'local':
         defined('WP_LOCAL_DEV') or define('WP_LOCAL_DEV', true);
+        defined('WP_DEVELOPMENT_MODE') or define('WP_DEVELOPMENT_MODE', 'all');
         // no break
     case 'development':
         defined('WP_DEBUG') or define('WP_DEBUG', true);
@@ -267,13 +285,17 @@ switch ($environment) {
 }
 ```
 
+Because all constants are only defined if not already defined, any of them can be set to a different value via environment variables or in the environment-specific PHP file.
+
+Note that by defining `WP_DEVELOPMENT_MODE`, the `"local"` environment type also disables the environment cache by default (see the [*"Environment Variables"* chapter](02-Environment-Variables.md#cached-environment)).
+
 
 
 #### Cached Environment
 
-Parsing the environment and define constants for it can be quite expensive process. Thanks to code placed in `wp-config.php` that runs on "shutdown" the environment is cached in a file named `.env.cached.php` that contains PHP code that declares env variables and defines constants.
+Parsing the environment and defining constants for it can be quite an expensive process. Thanks to code placed in `wp-config.php` that runs on "shutdown", the environment is cached in a file named `.env.cached.php` containing PHP code that declares env variables and defines constants.
 
-Details about this process and a way to prevent this are described in the [*"Environment-Variables"* chapter](02-Environment-Variables.md).
+Details about this process and how to prevent it are described in the [*"Environment Variables"* chapter](02-Environment-Variables.md#cached-environment).
 
 
 
@@ -285,13 +307,26 @@ However, unlike WordPress, WP Starter will always make sure it is set.
 
 If no environment variable with that name is found, WP Starter will calculate the home URL by looking at server variables, defaulting to `"localhost"` if server variables are not found.
 
-This might be fine in many cases, but **setting `WP_HOME` is highly recommended** to avoid issues and avoid calculation of the home URL at every request.
+This might be fine in many cases, but **setting `WP_HOME` is highly recommended** to avoid issues and to avoid calculating the home URL on every request.
 
+
+#### Salt keys
+
+WP Starter's `wp-config.php` contains hardcoded salt keys that are generated dynamically at every run, unless they are defined.
+While this approach is needed to ensure _some_ keys are defined, it could cause unintended side effects.
+First of all, the keys are part of a PHP file that is going to be deployed and committed to VCS. This is not ideal.
+Additionally, because keys are used for WP auth cookie generation, changing the keys invalidates any session of any logged-in user.
+Moreover, if the same file is used to deploy to multiple servers, every server will have different keys, which might yield unexpected results.
+Finally, some plugins use the salt keys to encrypt secrets in the DB. Changing the keys invalidates all secrets stored that way.
+For all these reasons, it is recommended to set the salt keys (`AUTH_KEY`, `SECURE_AUTH_KEY`, `LOGGED_IN_KEY`, `NONCE_KEY`, `AUTH_SALT`, `SECURE_AUTH_SALT`, `LOGGED_IN_SALT`, `NONCE_SALT`)
+in the environment (so WP Starter can define constants for them).
+The default `.env.example` file created by WP Starter contains keys that can be used, as they are randomly generated on file creation.
+If keys contained in such `.env.example` are used in an actual environment file, the `.env.example` should not be committed, or keys should be removed from it before committing.
 
 
 #### WP_ADMIN_COLOR
 
-`WP_ADMIN_COLOR` environment variable will make WP Starter add a filter in the generated `wp-config.php` that will force WordPress dashboard to a specific admin color scheme, overriding the user setting.
+The `WP_ADMIN_COLOR` environment variable makes WP Starter add a filter in the generated `wp-config.php` that forces the WordPress dashboard to use a specific admin color scheme, overriding the user setting.
 
 For example:
 
@@ -299,11 +334,11 @@ For example:
 WP_ADMIN_COLOR=ectoplasm
 ```
 
-Will force the current environment to use the "ectoplasm" admin color scheme.
+will force the current environment to use the "ectoplasm" admin color scheme.
 
-Supported schemes are the ones shipped core ("light", "blue", "coffee", "ectoplasm", "midnight", "ocean", "sunrise") plus any additional color scheme that plugins might have added to WordPress.
+Supported schemes are the ones shipped with core ("light", "blue", "coffee", "ectoplasm", "midnight", "ocean", "sunrise") plus any additional color scheme that plugins might have added to WordPress.
 
-Changing admin color per environment helps to visually recognize which is the current environment and avoid, for example, doing in production operations meant for staging.
+Changing the admin color per environment helps to visually recognize the current environment and avoid, for example, performing in production operations meant for staging.
 
 
 
@@ -311,73 +346,123 @@ Changing admin color per environment helps to visually recognize which is the cu
 
 The file `wp-includes/plugin.php` contains WordPress functions for the [plugin API](https://developer.wordpress.org/plugins/hooks/).
 
-In recent WordPress versions this file has been made "independent" from the rest of WordPress, which means that it can be loaded very early, allowing to add hooks before the rest of WordPress is loaded.
+This file is "independent" from the rest of WordPress, which means it can be loaded very early, allowing hooks to be added before the rest of WordPress is loaded.
 
-In the `wp-config.php` that WP Starter generates, the file is loaded very early making possible to add hooks, for example, in the environment-specific  `{$environment}.php` files, or in a dedicated "early hooks file".
+In the `wp-config.php` that WP Starter generates, the file is loaded very early, even before the Composer autoload file, making it possible to add hooks, for example, in files loaded via Composer [`"files"` autoload](https://getcomposer.org/doc/04-schema.md#files), in the environment-specific `{$environment}.php` files, or in a dedicated "early hooks file".
 
 
 
 ### Early hook file
 
-In WP Starter configuration it is possible to set an "early hooks file" loaded very early (right after `{$environment}.php`) that can be used to add callbacks to hooks triggered very early, like for example [`"enable_loading_advanced_cache_dropin"`](https://developer.wordpress.org/reference/hooks/enable_loading_advanced_cache_dropin/) or to set just-in-time WordPress configuration PHP constants.
+In the WP Starter configuration, it is possible to set an "early hooks file" loaded very early (after `{$environment}.php`, and after WP Starter has set up the WordPress salts and the database settings) that can be used to add callbacks to hooks triggered very early, for example, [`"enable_loading_advanced_cache_dropin"`](https://developer.wordpress.org/reference/hooks/enable_loading_advanced_cache_dropin/) or to set just-in-time WordPress configuration PHP constants.
 
 
 
-### HTTPs behind load-balancers
+### HTTPS behind load-balancers
 
-When websites are behind load-balancers the server variable `$_SERVER['HTTPS']` is sometimes not set, even if the website is implementing HTTPS, and because WordPress function [`is_ssl()`](https://developer.wordpress.org/reference/functions/is_ssl/) relies on that server variable it returns `false` in that case, with many side effects.
+When websites are behind load-balancers, the server variable `$_SERVER['HTTPS']` is sometimes not set, even if the website uses HTTPS. Because the WordPress function [`is_ssl()`](https://developer.wordpress.org/reference/functions/is_ssl/) relies on that server variable, it returns `false` in that case, with many side effects.
 
-As quite standard practice, in the above situations, load balancers set the server variable `$_SERVER['HTTP_X_FORWARDED_PROTO']` to `'https'` . So by looking at that value the result of `is_ssl()` could be forced to `true` by forcing  `$_SERVER['HTTPS']` to `'on'`.
+As fairly standard practice, in such situations load balancers set the server variable `$_SERVER['HTTP_X_FORWARDED_PROTO']` to `'https'`. So, by looking at that value, the result of `is_ssl()` can be forced to `true` by forcing `$_SERVER['HTTPS']` to `'on'`.
 
-WP Starter can do that. To enable this feature it is necessary to set the environment variable **`WP_FORCE_SSL_FORWARDED_PROTO`** to true.
+WP Starter can do that. To enable this feature, set the **`WP_FORCE_SSL_FORWARDED_PROTO`** environment variable to true.
 
-There might be security implications in this, please see the "Make WordPress" ticket [#31288](https://core.trac.wordpress.org/ticket/31288) for details.
+There might be security implications in this; please see the "Make WordPress" ticket [#31288](https://core.trac.wordpress.org/ticket/31288) for details.
 
-The gist of it is that `HTTP_X_FORWARDED_PROTO` is a server variable filled from an a HTTP header (like any `$_SERVER` variable whose name starts with `HTTP_`) which means that it could be set by the client or by a [MITM](https://en.wikipedia.org/wiki/Man-in-the-middle_attack) proxy. On the other hand, environment variable can only be set on the server, so checking the env variable makes the presence of HTTP header trustable.
+The gist of it is that `HTTP_X_FORWARDED_PROTO` is a server variable filled from an HTTP header (like any `$_SERVER` variable whose name starts with `HTTP_`), which means it could be set by the client or by a [MITM](https://en.wikipedia.org/wiki/Man-in-the-middle_attack) proxy. On the other hand, environment variables can only be set on the server, so checking the env variable makes the HTTP header trustworthy.
+
+
+
+### Database defaults
+
+If not set via environment variables, the generated `wp-config.php` defines:
+
+- `DB_HOST` as `"localhost"`
+- `DB_CHARSET` as `"utf8"`
+- `DB_COLLATE` as an empty string
+
+The WordPress `$table_prefix` global variable is set from the **`DB_TABLE_PREFIX`** environment variable, defaulting to `"wp_"`.
+
+
+
+### Helpers and constants
+
+The generated `wp-config.php` declares a global **`wpstarter_getenv()`** function that can be used to read environment variables the same way WP Starter does, e.g., `wpstarter_getenv('MY_VAR')`. Values of variables matching WordPress constants are returned with the expected type. When the environment is cached, values are read from the cache.
+
+It also defines two constants:
+
+- **`WPSTARTER_PATH`**: the project root folder (in compatibility mode, the folder containing the env file).
+- **`WPSTARTER_ENV_PATH`**: the folder containing the env file (and the environment cache file).
 
 
 
 ### Advanced customization of WP Starter `wp-config.php`
 
-All the features described above are applied via using a `wp-config.php` template that comes with WP Starter.
+All the features described above are applied via a `wp-config.php` template that comes with WP Starter.
 
-It is possible to have a completely custom template, but sometimes what it is desired is just a small customization, like adding a line of code. Using a custom template for that is not a good approach, because to have the same functionalities it would be necessary to copy the original template code, hence loosing all the improvements and fixes that newer versions of WP Starter could bring to the template.
+It is possible to have a completely custom template, but sometimes all that's needed is a small customization, like adding a line of code. Using a custom template for that is not a good approach, because keeping the same features would require copying the original template code, hence losing all the improvements and fixes that newer versions of WP Starter could bring to the template.
 
 This is why the WP Starter default `wp-config.php` template supports the concept of "sections".
 
-A section is a portion of the configuration file delimited with "labels" with braces, for example:
+A section is a portion of the configuration file delimited by "labels" with braces, for example:
 
 ```php
-CLEAN_UP : {
-    unset($envName, $envLoader, $cacheEnv);
-} #@@/CLEAN_UP
+BEFORE_BOOTSTRAP : {
+} #@@/BEFORE_BOOTSTRAP
 ```
 
-The above snippet represents the code for a section named _"CLEAN_UP"_.
+The above snippet represents the code for a section named _"BEFORE_BOOTSTRAP"_. This section is empty in the default template and is meant for custom code that runs right before WordPress is loaded.
 
-WP Starter ships an object called `WpConfigSectionEditor` that can be used to edit any of the section by appending, pre-pending, or replacing the section content. This is usually done in a custom step. 
+The sections in the default template are, in order of execution:
 
-Detailed documentation about custom steps development is documented in the [*"Custom Steps Development"* chapter](08-Custom-Steps-Development.md), but what's important here is that using a code like this:
+| Section               | What it does                                                                                                                 |
+|-----------------------|------------------------------------------------------------------------------------------------------------------------------|
+| `DEBUG_INFO_INIT`     | Initializes the data shown in the *Site Health* screen (see below).                                                          |
+| `ABSPATH`             | Defines `ABSPATH` and loads `wp-includes/plugin.php`.                                                                        |
+| `AUTOLOAD`            | Loads Composer autoload and defines `WPSTARTER_PATH` and `WPSTARTER_ENV_PATH` constants.                                     |
+| `WPS_GETENV_FUNCTION` | Declares the `wpstarter_getenv()` function.                                                                                  |
+| `ENV_VARIABLES`       | Loads env files (or the environment cache), defines constants, and loads the environment-specific PHP file.                  |
+| `KEYS`                | Defines WordPress authentication keys and salts, unless already defined.                                                     |
+| `DB_SETUP`            | Database defaults and `$table_prefix`.                                                                                       |
+| `EARLY_HOOKS`         | Loads the early hooks file.                                                                                                  |
+| `DEFAULT_ENV`         | Debug-related constants per environment type (see [*"Default environments"*](#default-environments) above).                 |
+| `SSL_FIX`             | Implements `WP_FORCE_SSL_FORWARDED_PROTO` (see [*"HTTPS behind load-balancers"*](#https-behind-load-balancers) above).       |
+| `URL_CONSTANTS`       | Defines `WP_HOME`, `WP_SITEURL`, `WP_CONTENT_DIR`, and `WP_CONTENT_URL`.                                                     |
+| `THEMES_REGISTER`     | Registers the default themes folder when the `register-theme-folder` setting is enabled.                                     |
+| `ADMIN_COLOR`         | Implements `WP_ADMIN_COLOR`.                                                                                                 |
+| `ENV_CACHE`           | Registers the "shutdown" function that dumps the environment cache.                                                          |
+| `DEBUG_INFO`          | Adds WP Starter information to the *Site Health* screen.                                                                     |
+| `BEFORE_BOOTSTRAP`    | Empty, meant for customization.                                                                                              |
+| `CLEAN_UP`            | Unsets the global variables used in the file.                                                                                |
+| `WP_CLI_HACK`         | Returns early when loaded by WP-CLI through the "loader" `wp-config.php`.                                                    |
+
+WP Starter ships an object called `WpConfigSectionEditor` that can be used to edit any section by appending, prepending, or replacing its content. This is usually done in a custom step that runs after the `wpconfig` step.
+
+Custom steps development is documented in detail in the [*"Custom Steps Development"* chapter](07-Custom-Steps-Development.md), but what's important here is that, using code like this:
 
 ```php
 /** @var WeCodeMore\WpStarter\Util\WpConfigSectionEditor $editor */
-$editor->append('CLEAN_UP', 'define("SOME_CONSTANT", TRUE);');
+$editor->append('BEFORE_BOOTSTRAP', 'define("SOME_CONSTANT", TRUE);');
 ```
 
-the section snippet above would become:
+the section snippet above would become something like:
 
 ```php
-CLEAN_UP : {
-    unset($envName, $envLoader, $cacheEnv);
+BEFORE_BOOTSTRAP : {
+# <A-1c5f3e8a...>
     define("SOME_CONSTANT", TRUE);
-} #@@/CLEAN_UP
+# </A-1c5f3e8a...>
+} #@@/BEFORE_BOOTSTRAP
 ```
 
-Besides `WpConfigSectionEditor::append()`, the object also has the `prepend`, `replace`, and `delete` methods, to, respectively, pre-pend, replace and delete the code in the given section.
+Appended and prepended code is wrapped in comments containing a hash of the code itself. Thanks to that, running the same `append()` or `prepend()` call more than once (e.g., every time WP Starter runs) does not add the same code again.
 
-Please note that the PHP code to append/prepend/replace is not checked in any way, so be sure that it is valid PHP code.
+Besides `WpConfigSectionEditor::append()`, the object also has the `prepend`, `replace`, and `delete` methods to, respectively, prepend, replace, and delete the code in the given section. Moreover, the `sectionContent` method returns the current code of the given section.
 
-An instance of `WpConfigSectionEditor` can be obtained via the `Locator` class, documentation for it is in the [*"Custom Steps Development"* chapter](08-Custom-Steps-Development.md).
+Section labels are case-insensitive, e.g., `$editor->append('before_bootstrap', ...)` works as well.
+
+Please note that the PHP code to append/prepend/replace is not checked in any way, so make sure it is valid.
+
+An instance of `WpConfigSectionEditor` can be obtained via the `Locator` class, which is documented in the [*"Custom Steps Development"* chapter](07-Custom-Steps-Development.md).
 
 
 
@@ -385,29 +470,35 @@ An instance of `WpConfigSectionEditor` can be obtained via the `Locator` class, 
 
 When using WP Starter, the suggested way to install WordPress is to use a separate folder for core files.
 
-The  [*"A Sample `composer.json`"* chapter](06-A-Commented-Sample-Composer-Json.md) shows an example on how to obtain it. 
+The [*"A Commented Sample `composer.json`"* chapter](06-A-Commented-Sample-Composer-Json.md) shows an example of how to do it.
 
 When that is done, the `admin_url` becomes something like `example.com/wp/wp-admin/` (assuming WordPress is installed in the "/wp" folder).
 
-It might be desirable to "rewrite" this URL to the usual `/wp-admin/` removing the subfolder. This is something that can be obtained via web-server configuration.
+It might be desirable to "rewrite" this URL to the usual `/wp-admin/`, removing the subfolder. This can be done via web server configuration.
 
 An example `.htaccess` file that contains rewrite rules for WordPress projects (compatible with multisite) can be found here: https://github.com/inpsyde/wpstarter-boilerplate/blob/master/templates/.htaccess.example.
 
-Please note that using such configuration usually requires to set `WP_SITEURL` environment explicitly.
+Please note that such a configuration usually requires setting the `WP_SITEURL` environment variable explicitly.
 
 
 
 ## Site Health / Info
 
-In recent versions, WordPress has introduced a ["Site Health Screen"](https://wordpress.org/documentation/article/site-health-screen/) that offers a diagnosis of your site’s health. 
+WordPress has a ["Site Health Admin Screen"](https://wordpress.org/documentation/article/site-health-screen/) that offers a diagnosis of your site’s health, with two tabs: "Status" and "Info".
 
-That is an admin screen with two tabs: "Status" and "Info".
+WP Starter extends the "Info" tab, providing a way to look into the WP Starter configuration from the WP dashboard.
 
-The "status" tab display critical information about WordPress configuration. The "info" tab contains details about the configuration of the site.
+The "WP Starter" section of the "Info" tab shows:
 
-WP Starter extends the "Info" tab providing a way to look into WP Starter configuration from the WP dashboard.
+- the path of the Composer autoload file
+- the project root path (`WPSTARTER_PATH`) and the env folder path (`WPSTARTER_ENV_PATH`)
+- the path of the environment cache file, whether the environment cache is enabled, and whether the current request used it
+- the WP Starter environment and the WordPress environment type
+- the path of the environment-specific PHP file and of the early hooks file, if any
+- whether the "SSL fix" (`WP_FORCE_SSL_FORWARDED_PROTO`) is enabled
+- whether the default themes folder is registered
 
-![site health info tab](img\site-info.png)
+![site health info tab](img/site-info.png)
 
 
 
@@ -423,8 +514,7 @@ WP Starter extends the "Info" tab providing a way to look into WP Starter config
 - [WP Starter Configuration](04-WP-Starter-Configuration.md)
 - [WP Starter Steps](05-WP-Starter-Steps.md)
 - [A Commented Sample `composer.json`](06-A-Commented-Sample-Composer-Json.md)
-- [WP CLI Commands](07-WP-CLI-Commands.md)
-- [Custom Steps Development](08-Custom-Steps-Development.md)
-- [Settings Cheat Sheet](09-Settings-Cheat-Sheet.md)
-- [Command-line Interface](10-Command-Line-Interface.md)
+- [Custom Steps Development](07-Custom-Steps-Development.md)
+- [Settings Cheat Sheet](08-Settings-Cheat-Sheet.md)
+- [Command-line Interface](09-Command-Line-Interface.md)
 

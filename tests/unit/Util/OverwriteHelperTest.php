@@ -11,117 +11,161 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Tests\Unit\Util;
 
-use Composer\Util\Filesystem;
+use Composer\Util\Filesystem as ComposerFilesystem;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use WeCodeMore\WpStarter\Config\Config;
+use WeCodeMore\WpStarter\Io\Io;
 use WeCodeMore\WpStarter\Step\OptionalStep;
 use WeCodeMore\WpStarter\Tests\TestCase;
-use WeCodeMore\WpStarter\Io\Io;
+use WeCodeMore\WpStarter\Tests\TestIo;
 use WeCodeMore\WpStarter\Util\OverwriteHelper;
 
+#[CoversClass(OverwriteHelper::class)]
 class OverwriteHelperTest extends TestCase
 {
-    /**
-     * @test
-     */
-    public function testShouldOverwriteReturnTrueIfFileNotExists(): void
-    {
-        $helper = $this->makeHelper([Config::PREVENT_OVERWRITE => true]);
+    private string $root = '';
 
-        static::assertTrue($helper->shouldOverwrite(__DIR__ . '/foo.bar'));
+    /**
+     * @return void
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->root = $this->createTempDir();
+        $this->createFiles($this->root, [
+            'index.php' => '<?php',
+            'public/wp-config.php' => '<?php',
+            'public/wp-content/mu-plugins/a.php' => '<?php',
+            'public/.htaccess' => '#',
+        ]);
+    }
+
+    #[Test]
+    #[DataProvider('provideAllSettings')]
+    public function missingFileIsAlwaysOverwritten(mixed $setting): void
+    {
+        $helper = $this->factoryHelper($setting);
+
+        static::assertTrue($helper->shouldOverwrite("{$this->root}/missing.php"));
+    }
+
+    #[Test]
+    #[DataProvider('provideAllSettings')]
+    public function directoryIsNeverOverwritten(mixed $setting): void
+    {
+        $helper = $this->factoryHelper($setting);
+
+        static::assertFalse($helper->shouldOverwrite("{$this->root}/public"));
+    }
+
+    #[Test]
+    #[DataProvider('provideBoolSettings')]
+    public function boolSettingDecidesForExistingFile(mixed $setting, bool $expected): void
+    {
+        $helper = $this->factoryHelper($setting);
+
+        static::assertSame($expected, $helper->shouldOverwrite("{$this->root}/index.php"));
+    }
+
+    #[Test]
+    #[DataProvider('provideAnswers')]
+    public function askSettingAsksUser(string $answer, bool $expected): void
+    {
+        $io = new TestIo(interactive: true, answers: [$answer]);
+        $helper = $this->factoryHelper(OptionalStep::ASK, $io);
+
+        static::assertSame($expected, $helper->shouldOverwrite("{$this->root}/index.php"));
+        static::assertCount(1, $io->questions());
+        static::assertMatchesRegularExpression('/index\.php/', $io->questions()[0]);
+    }
+
+    #[Test]
+    #[DataProvider('providePatterns')]
+    public function patternsProtectMatchingFiles(array $patterns, string $file, bool $expected): void
+    {
+        /** @var list<string> $patterns */
+        $helper = $this->factoryHelper($patterns);
+
+        static::assertSame($expected, $helper->shouldOverwrite("{$this->root}/{$file}"));
+    }
+
+    #[Test]
+    public function patternsProtectFilesOutsideRoot(): void
+    {
+        $outside = $this->createTempDir();
+        $this->createFiles($outside, ['index.php' => '<?php']);
+
+        $helper = $this->factoryHelper(['*']);
+
+        static::assertFalse($helper->shouldOverwrite("{$outside}/index.php"));
     }
 
     /**
-     * @test
+     * @return iterable<string, array{mixed}>
      */
-    public function testShouldOverwriteReturnTrueIfConfigIsTrue(): void
+    public static function provideAllSettings(): iterable
     {
-        $helper = $this->makeHelper([Config::PREVENT_OVERWRITE => true]);
-
-        static::assertFalse($helper->shouldOverwrite(__FILE__));
+        yield 'none' => [null];
+        yield 'true' => [true];
+        yield 'false' => [false];
+        yield 'ask' => [OptionalStep::ASK];
+        yield 'patterns' => [['*']];
     }
 
     /**
-     * @test
+     * @return iterable<string, array{mixed, bool}>
      */
-    public function testShouldOverwriteReturnFalseIfConfigIsFalse(): void
+    public static function provideBoolSettings(): iterable
     {
-        $helper = $this->makeHelper([Config::PREVENT_OVERWRITE => false]);
-
-        static::assertTrue($helper->shouldOverwrite(__FILE__));
+        yield 'not set' => [null, true];
+        yield 'false' => [false, true];
+        yield 'true' => [true, false];
+        yield 'string true' => ['yes', false];
     }
 
     /**
-     * @test
+     * @return iterable<string, array{string, bool}>
      */
-    public function testShouldOverwriteReturnTrueIfConfirmationAskedReturnsTrue(): void
+    public static function provideAnswers(): iterable
     {
-        $helper = $this->makeHelper(
-            [Config::PREVENT_OVERWRITE => OptionalStep::ASK],
-            true,
-            __FILE__
-        );
-
-        static::assertTrue($helper->shouldOverwrite(__FILE__));
+        yield 'yes' => ['y', true];
+        yield 'no' => ['n', false];
     }
 
     /**
-     * @test
+     * @return iterable<string, array{list<string>, string, bool}>
      */
-    public function testShouldOverwriteReturnFalseIfConfirmationAskedReturnsFalse(): void
+    public static function providePatterns(): iterable
     {
-        $helper = $this->makeHelper(
-            [Config::PREVENT_OVERWRITE => OptionalStep::ASK],
-            false,
-            __FILE__
-        );
-
-        static::assertFalse($helper->shouldOverwrite(__FILE__));
+        yield 'exact path' => [['public/wp-config.php'], 'public/wp-config.php', false];
+        yield 'wildcard in dir' => [['public/*.php'], 'public/wp-config.php', false];
+        yield 'wildcard dir' => [['*/wp-config.php'], 'public/wp-config.php', false];
+        yield 'star matches slashes' => [['public/*'], 'public/wp-content/mu-plugins/a.php', false];
+        yield 'leading dot slash' => [['./public/*.php'], 'public/wp-config.php', false];
+        yield 'dot file' => [['public/.htaccess'], 'public/.htaccess', false];
+        yield 'any of many' => [['foo/*', 'index.php'], 'index.php', false];
+        yield 'not matching extension' => [['public/*.txt'], 'public/wp-config.php', true];
+        yield 'basename only' => [['wp-config.php'], 'public/wp-config.php', true];
+        yield 'root file vs nested pattern' => [['*/*.php'], 'index.php', true];
     }
 
     /**
-     * @test
-     */
-    public function testShouldOverwriteWithPatternMatch(): void
-    {
-        $fileName = pathinfo(__FILE__, PATHINFO_FILENAME);
-
-        $helper1 = $this->makeHelper([Config::PREVENT_OVERWRITE => ['Util/*.php']]);
-        $helper2 = $this->makeHelper([Config::PREVENT_OVERWRITE => ["*/{$fileName}.*"]]);
-        $helper3 = $this->makeHelper([Config::PREVENT_OVERWRITE => ["*/{$fileName}.txt"]]);
-        $helper4 = $this->makeHelper([Config::PREVENT_OVERWRITE => ["{$fileName}.*"]]);
-        $helper5 = $this->makeHelper([Config::PREVENT_OVERWRITE => ['./Util/*.php']]);
-        $helper6 = $this->makeHelper([Config::PREVENT_OVERWRITE => ['*/*.*']]);
-
-        static::assertFalse($helper1->shouldOverwrite(__FILE__));
-        static::assertFalse($helper2->shouldOverwrite(__FILE__));
-        static::assertTrue($helper3->shouldOverwrite(__FILE__));
-        static::assertTrue($helper4->shouldOverwrite(__FILE__));
-        static::assertFalse($helper5->shouldOverwrite(__FILE__));
-
-        static::assertFalse($helper6->shouldOverwrite($this->packagePath() . '/composer.json'));
-        static::assertFalse($helper6->shouldOverwrite(__DIR__));
-        static::assertTrue($helper6->shouldOverwrite("{$fileName}.txt"));
-        static::assertFalse($helper6->shouldOverwrite(__FILE__));
-    }
-
-    /**
-     * @param array $configs
-     * @param bool $confirm
-     * @param string $file
+     * @param mixed $setting
+     * @param TestIo|null $io
      * @return OverwriteHelper
      */
-    private function makeHelper(
-        array $configs = [],
-        bool $confirm = true,
-        string $file = ''
-    ): OverwriteHelper {
+    private function factoryHelper(mixed $setting, ?TestIo $io = null): OverwriteHelper
+    {
+        $paths = $this->factoryPaths($this->root);
+        $config = $this->factoryConfig([Config::PREVENT_OVERWRITE => $setting], $paths);
 
-        $config = new Config($configs, $this->factoryValidator());
-        $io = \Mockery::mock(Io::class);
-        $io->allows('askConfirm')
-            ->with(\Mockery::type('array'), basename($file))
-            ->andReturn($confirm);
-
-        return new OverwriteHelper($config, $io, dirname(__DIR__), new Filesystem());
+        return new OverwriteHelper(
+            $config,
+            new Io($io ?? new TestIo()),
+            $this->root,
+            new ComposerFilesystem()
+        );
     }
 }

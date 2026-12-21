@@ -1,0 +1,16 @@
+{
+    "env-dir": "env",
+    "env-file": "settings.env",
+    "env-bootstrap-dir": "config",
+    "early-hook-file": "config/early-hooks.php",
+    "templates-dir": "templates",
+    "content-dev-dir": "dev-content",
+    "content-dev-op": "symlink",
+    "dropins": {
+        "db-error.php": "resources/custom-db-error.php"
+    },
+    "dropins-op": "copy",
+    "cache-env": false,
+    "prevent-overwrite": ["wp-cli.yml"],
+    "skip-steps": ["vcsignorecheck"]
+}

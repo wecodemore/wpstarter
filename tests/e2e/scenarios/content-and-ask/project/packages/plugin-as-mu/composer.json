@@ -1,0 +1,9 @@
+{
+    "name": "wpstarter-e2e/plugin-as-mu",
+    "description": "A plugin package that the project installs as mu-plugin: the MU loader must find it by its plugin header.",
+    "type": "wordpress-plugin",
+    "license": "MIT",
+    "require": {
+        "composer/installers": "^2"
+    }
+}

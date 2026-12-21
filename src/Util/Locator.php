@@ -12,16 +12,13 @@ declare(strict_types=1);
 namespace WeCodeMore\WpStarter\Util;
 
 use Composer\Composer;
+use Composer\Config as ComposerConfig;
+use Composer\Factory;
 use Composer\IO\IOInterface as ComposerIo;
 use Composer\Util\Filesystem as ComposerFilesystem;
-use Composer\Config as ComposerConfig;
-use Composer\Util\HttpDownloader;
-use Composer\Util\RemoteFilesystem;
 use Symfony\Component\Process\ExecutableFinder;
-use Symfony\Component\Process\PhpExecutableFinder;
-use WeCodeMore\WpStarter\Env\WordPressEnvBridge;
-use WeCodeMore\WpStarter\Cli;
 use WeCodeMore\WpStarter\Config\Config;
+use WeCodeMore\WpStarter\Env\WordPressEnvBridge;
 use WeCodeMore\WpStarter\Io\Io;
 
 /**
@@ -29,15 +26,25 @@ use WeCodeMore\WpStarter\Io\Io;
  */
 final class Locator
 {
-    /**
-     * @var array
-     */
-    private $objects;
+    /** @var array<class-string, object> */
+    private array $objects;
 
     /**
-     * @var string
+     * @param Locator $locator
+     * @param array<class-string, object> $overrides
+     * @return Locator
      */
-    private $php;
+    public static function override(Locator $locator, array $overrides = []): Locator
+    {
+        foreach ($overrides as $class => $object) {
+            if (!is_a($object, $class)) {
+                throw new \Exception("Invalid override for '{$class}'.");
+            }
+            $locator->objects[$class] = $object;
+        }
+
+        return $locator;
+    }
 
     /**
      * @param Requirements $requirements
@@ -50,13 +57,6 @@ final class Locator
         ComposerIo $io
     ) {
 
-        $php = (new PhpExecutableFinder())->find();
-        if (!$php) {
-            throw new \Exception('PHP executable not found.');
-        }
-
-        $this->php = $php;
-
         $this->objects = [
             Config::class => $requirements->config(),
             Paths::class => $requirements->paths(),
@@ -68,383 +68,239 @@ final class Locator
     }
 
     /**
+     * @return Composer
+     */
+    public function composer(): Composer
+    {
+        return $this->resolve(null, Composer::class);
+    }
+
+    /**
      * @return Config
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function config(): Config
     {
-        return $this->objects[Config::class];
+        return $this->resolve(null, Config::class);
     }
 
     /**
      * @return Paths
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function paths(): Paths
     {
-        return $this->objects[Paths::class];
+        return $this->resolve(null, Paths::class);
     }
 
     /**
      * @return Io
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function io(): Io
     {
-        return $this->objects[Io::class];
+        return $this->resolve(null, Io::class);
     }
 
     /**
      * @return ComposerIo
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function composerIo(): ComposerIo
     {
-        return $this->objects[ComposerIo::class];
+        return $this->resolve(null, ComposerIo::class);
     }
 
     /**
      * @return ComposerFilesystem
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function composerFilesystem(): ComposerFilesystem
     {
-        return $this->objects[ComposerFilesystem::class];
+        return $this->resolve(null, ComposerFilesystem::class);
     }
 
     /**
      * @return ComposerConfig
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function composerConfig(): ComposerConfig
     {
-        if (empty($this->objects[__FUNCTION__])) {
-            /** @var Composer $composer */
-            $composer = $this->objects[Composer::class];
-            $this->objects[__FUNCTION__] = $composer->getConfig();
-        }
-
-        return $this->objects[__FUNCTION__];
+        return $this->resolve(
+            fn () => $this->composer()->getConfig(),
+            ComposerConfig::class
+        );
     }
 
     /**
      * @return Filesystem
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function filesystem(): Filesystem
     {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new Filesystem($this->composerFilesystem());
-        }
-
-        return $this->objects[__FUNCTION__];
+        return $this->resolve(
+            fn () => new Filesystem($this->composerFilesystem()),
+            Filesystem::class
+        );
     }
 
     /**
      * @return UrlDownloader
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function urlDownloader(): UrlDownloader
     {
-        if (empty($this->objects[__FUNCTION__])) {
-            $factory = null;
-            if (method_exists(\Composer\Factory::class, 'createHttpDownloader')) {
-                $factory = [\Composer\Factory::class, 'createHttpDownloader'];
-            } elseif (method_exists(\Composer\Factory::class, 'createRemoteFilesystem')) {
-                $factory = [\Composer\Factory::class, 'createRemoteFilesystem'];
-            }
-
-            if (!$factory) {
-                throw new \Exception('Could not instantiate HttpDownloader');
-            }
-
-            $composerIo = $this->composerIo();
-
-            /**
-             * @var callable $factory
-             * @var HttpDownloader|RemoteFilesystem $client
-             */
-            $client = $factory($composerIo, $this->composerConfig());
-
-            $filesystem = $this->filesystem();
-            $verbose = $composerIo->isVerbose();
-
-            $this->objects[__FUNCTION__] = ($client instanceof HttpDownloader)
-                ? UrlDownloader::newV2($client, $filesystem, $verbose)
-                : UrlDownloader::newV1($client, $filesystem, $verbose);
-        }
-
-        return $this->objects[__FUNCTION__];
+        return $this->resolve(
+            fn () => new UrlDownloader(
+                Factory::createHttpDownloader($this->composerIo(), $this->composerConfig()),
+                $this->composerFilesystem()
+            ),
+            UrlDownloader::class
+        );
     }
 
     /**
      * @return FileContentBuilder
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function fileContentBuilder(): FileContentBuilder
     {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new FileContentBuilder();
-        }
-
-        return $this->objects[__FUNCTION__];
+        return $this->resolve(static fn () => new FileContentBuilder(), FileContentBuilder::class);
     }
 
     /**
      * @return OverwriteHelper
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function overwriteHelper(): OverwriteHelper
     {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new OverwriteHelper(
+        return $this->resolve(
+            fn () => new OverwriteHelper(
                 $this->config(),
                 $this->io(),
                 $this->paths()->root(),
                 $this->composerFilesystem()
-            );
-        }
-
-        return $this->objects[__FUNCTION__];
+            ),
+            OverwriteHelper::class
+        );
     }
 
     /**
      * @return Salter
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function salter(): Salter
     {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new Salter();
-        }
-
-        return $this->objects[__FUNCTION__];
-    }
-
-    /**
-     * @return Cli\PharInstaller
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
-     */
-    public function pharInstaller(): Cli\PharInstaller
-    {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new Cli\PharInstaller(
-                $this->io(),
-                $this->urlDownloader()
-            );
-        }
-
-        return $this->objects[__FUNCTION__];
+        return $this->resolve(static fn () => new Salter(), Salter::class);
     }
 
     /**
      * @return PackageFinder
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function packageFinder(): PackageFinder
     {
-        if (empty($this->objects[__FUNCTION__])) {
-            /** @var Composer $composer */
-            $composer = $this->objects[Composer::class];
-            $this->objects[__FUNCTION__] = new PackageFinder(
-                $composer->getRepositoryManager()->getLocalRepository(),
-                $composer->getInstallationManager(),
+        return $this->resolve(
+            fn () => new PackageFinder(
+                $this->composer()->getRepositoryManager()->getLocalRepository(),
+                $this->composer()->getInstallationManager(),
                 $this->composerFilesystem()
-            );
-        }
-
-        return $this->objects[__FUNCTION__];
+            ),
+            PackageFinder::class
+        );
     }
 
     /**
      * @return WpConfigSectionEditor
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function wpConfigSectionEditor(): WpConfigSectionEditor
     {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new WpConfigSectionEditor(
+        return $this->resolve(
+            fn () => new WpConfigSectionEditor(
                 $this->paths(),
-                $this->composerFilesystem()
-            );
-        }
-
-        return $this->objects[__FUNCTION__];
+                $this->composerFilesystem(),
+                $this->config()
+            ),
+            WpConfigSectionEditor::class
+        );
     }
 
     /**
      * @return MuPluginList
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function muPluginsList(): MuPluginList
     {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new MuPluginList(
+        return $this->resolve(
+            fn () => new MuPluginList(
                 $this->packageFinder(),
                 $this->paths(),
                 $this->composerFilesystem()
-            );
-        }
-
-        return $this->objects[__FUNCTION__];
+            ),
+            MuPluginList::class
+        );
     }
 
     /**
      * @return WordPressEnvBridge
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function env(): WordPressEnvBridge
     {
-        if (empty($this->objects[__FUNCTION__])) {
-            /** @var string $file */
-            $file = $this->config()[Config::ENV_FILE]->unwrapOrFallback('.env');
-            /** @var string $dir */
-            $dir = $this->config()[Config::ENV_DIR]->unwrapOrFallback($this->paths()->root());
-            $bridge = new WordPressEnvBridge();
-            $bridge->load($file, $dir);
-            $environment = $bridge->determineEnvType();
-            ($environment !== 'example') and $bridge->loadAppended("{$file}.{$environment}", $dir);
-            $this->objects[__FUNCTION__] = $bridge;
-        }
-
-        return $this->objects[__FUNCTION__];
+        return $this->resolve(
+            function (): WordPressEnvBridge {
+                /** @var string $file */
+                $file = $this->config()->get(Config::ENV_FILE)->unwrapOrFallback('.env');
+                /** @var string $dirName */
+                $dirName = $this->config()->get(Config::ENV_DIR)->unwrapOrFallback('');
+                $dir = $this->paths()->root($dirName);
+                $bridge = WordPressEnvBridge::new();
+                $bridge->load($file, $dir);
+                $environment = $bridge->determineEnvType();
+                if ($environment !== 'example') {
+                    $bridge->loadAppended("{$file}.{$environment}", $dir);
+                }
+                return $bridge;
+            },
+            WordPressEnvBridge::class
+        );
     }
 
     /**
-     * @return Cli\SystemProcess
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
+     * @return SystemProcess
      */
-    public function systemProcess(): Cli\SystemProcess
+    public function systemProcess(): SystemProcess
     {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new Cli\SystemProcess($this->paths(), $this->io());
-        }
-
-        return $this->objects[__FUNCTION__];
+        return $this->resolve(
+            fn () => new SystemProcess($this->paths(), $this->io()),
+            SystemProcess::class
+        );
     }
 
     /**
      * @return ExecutableFinder
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function executableFinder(): ExecutableFinder
     {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new ExecutableFinder();
-        }
-
-        return $this->objects[__FUNCTION__];
-    }
-
-    /**
-     * @return Cli\PhpProcess
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
-     */
-    public function phpProcess(): Cli\PhpProcess
-    {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new Cli\PhpProcess(
-                $this->php,
-                $this->systemProcess()
-            );
-        }
-
-        return $this->objects[__FUNCTION__];
-    }
-
-    /**
-     * @return Cli\PhpToolProcessFactory
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
-     */
-    public function phpToolProcessFactory(): Cli\PhpToolProcessFactory
-    {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new Cli\PhpToolProcessFactory(
-                $this->paths(),
-                $this->io(),
-                new Cli\PharInstaller($this->io(), $this->urlDownloader()),
-                $this->packageFinder(),
-                $this->phpProcess()
-            );
-        }
-
-        return $this->objects[__FUNCTION__];
-    }
-
-    /**
-     * @return Cli\PhpToolProcess
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
-     */
-    public function wpCliProcess(): Cli\PhpToolProcess
-    {
-        if (empty($this->objects[__FUNCTION__])) {
-            $tool = new Cli\WpCliTool($this->config(), $this->urlDownloader(), $this->io());
-            $factory = $this->phpToolProcessFactory();
-            $this->objects[__FUNCTION__] = $factory->create($tool, $this->php);
-        }
-
-        return $this->objects[__FUNCTION__];
+        return $this->resolve(static fn () => new ExecutableFinder(), ExecutableFinder::class);
     }
 
     /**
      * @return DbChecker
-     *
-     * @psalm-suppress MixedReturnStatement
-     * @psalm-suppress MixedInferredReturnType
      */
     public function dbChecker(): DbChecker
     {
-        if (empty($this->objects[__FUNCTION__])) {
-            $this->objects[__FUNCTION__] = new DbChecker(
+        return $this->resolve(
+            fn () => new DbChecker(
                 $this->env(),
                 $this->io(),
+                $this->config(),
                 $this->systemProcess(),
                 $this->executableFinder()
-            );
-        }
+            ),
+            DbChecker::class
+        );
+    }
 
-        return $this->objects[__FUNCTION__];
+    /**
+     * @template T of object
+     *
+     * @param callable():T $factory
+     * @param class-string<T> $class
+     * @return T
+     */
+    private function resolve(callable|null $factory, string $class): object
+    {
+        if (!isset($this->objects[$class]) && ($factory !== null)) {
+            $this->objects[$class] = $factory();
+        }
+        /** @var T */
+        return $this->objects[$class];
     }
 }

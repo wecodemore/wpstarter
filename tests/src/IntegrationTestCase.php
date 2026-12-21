@@ -17,24 +17,16 @@ use Composer\Util\Filesystem as ComposerFilesystem;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\HelperSet;
 use Symfony\Component\Console\Input\StringInput;
-use Symfony\Component\Console\Output\Output;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Process\PhpExecutableFinder;
-use WeCodeMore\WpStarter\Cli\PhpProcess;
-use WeCodeMore\WpStarter\Cli\SystemProcess;
 use WeCodeMore\WpStarter\Io\Io;
-use WeCodeMore\WpStarter\Util\Filesystem;
 use WeCodeMore\WpStarter\Util\Paths;
+use WeCodeMore\WpStarter\Util\SystemProcess;
 use WeCodeMore\WpStarter\Util\UrlDownloader;
 
 abstract class IntegrationTestCase extends \PHPUnit\Framework\TestCase
 {
-    use PhpUnitCrossVersion;
-
-    /**
-     * @var OutputInterface[]
-     */
-    private $outputs = [];
+    /** @var array<int, TestConsoleOutput> */
+    private array $outputs = [];
 
     /**
      * @return void
@@ -51,9 +43,9 @@ abstract class IntegrationTestCase extends \PHPUnit\Framework\TestCase
      */
     protected function collectOutput(int $verbosity = OutputInterface::VERBOSITY_NORMAL): string
     {
-        if ($this->outputs[$verbosity] ?? null) {
-            $output = $this->outputs[$verbosity]->output;
-            $this->outputs[$verbosity]->output = '';
+        if (isset($this->outputs[$verbosity])) {
+            $output = $this->outputs[$verbosity]->getOutputContents();
+            unset($this->outputs[$verbosity]);
 
             return $output;
         }
@@ -62,64 +54,26 @@ abstract class IntegrationTestCase extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * @param int $verbosity
-     * @return OutputInterface
+     * @param OutputInterface::VERBOSITY_* $verbosity
+     * @return TestConsoleOutput
      */
     protected function factoryConsoleOutput(
         int $verbosity = OutputInterface::VERBOSITY_NORMAL
-    ): OutputInterface {
+    ): TestConsoleOutput {
 
-        if ($this->outputs[$verbosity] ?? null) {
+        if (isset($this->outputs[$verbosity])) {
             return $this->outputs[$verbosity];
         }
 
         $formatter = new OutputFormatter(false, Composer\Factory::createAdditionalStyles());
-
-        if (PHP_VERSION_ID < 702000) {
-            $this->outputs[$verbosity] = new class($verbosity, false, $formatter) extends Output
-            {
-                public $output = '';
-                public $lines = [];
-
-                /** @noinspection PhpSignatureMismatchDuringInheritanceInspection */
-                protected function doWrite($message, $newline)
-                {
-                    if (!$newline && $this->lines) {
-                        $last = array_pop($this->lines);
-                        $message = $last . $message;
-                    }
-
-                    $this->lines[] = $message;
-                    $this->output = implode("\n", $this->lines);
-                }
-            };
-
-            return $this->outputs[$verbosity];
-        }
-
-        $this->outputs[$verbosity] = new class($verbosity, false, $formatter) extends Output
-        {
-            public $output = '';
-            public $lines = [];
-
-            protected function doWrite(string $message, bool $newline)
-            {
-                if (!$newline && $this->lines) {
-                    $last = array_pop($this->lines);
-                    $message = $last . $message;
-                }
-
-                $this->lines[] = $message;
-                $this->output = implode("\n", $this->lines);
-            }
-        };
+        $this->outputs[$verbosity] = new TestConsoleOutput($verbosity, false, $formatter);
 
         return $this->outputs[$verbosity];
     }
 
     /**
      * @param string $input
-     * @param int $verbosity
+     * @param OutputInterface::VERBOSITY_* $verbosity
      * @return Composer\IO\IOInterface
      */
     protected function factoryComposerIo(
@@ -136,7 +90,7 @@ abstract class IntegrationTestCase extends \PHPUnit\Framework\TestCase
 
     /**
      * @param string|null $cwd
-     * @param int $verbosity
+     * @param OutputInterface::VERBOSITY_* $verbosity
      * @param string $input
      * @param array $extra
      * @return Paths
@@ -148,23 +102,17 @@ abstract class IntegrationTestCase extends \PHPUnit\Framework\TestCase
         array $extra = []
     ): Paths {
 
-        return $cwd
-            ? Paths::withRoot(
-                $cwd,
-                $this->factoryComposerConfig($input, $verbosity, $cwd),
-                $extra,
-                new Composer\Util\Filesystem()
-            )
-            : new Paths(
-                $this->factoryComposerConfig($input, $verbosity, $cwd),
-                $extra,
-                new Composer\Util\Filesystem()
-            );
+        $config = $this->factoryComposerConfig($input, $verbosity, $cwd);
+        $filesystem = new Composer\Util\Filesystem();
+
+        return (($cwd ?? '') !== '')
+            ? Paths::withRoot($cwd, $config, $extra, $filesystem)
+            : new Paths($config, $extra, $filesystem);
     }
 
     /**
      * @param string $input
-     * @param int $verbosity
+     * @param OutputInterface::VERBOSITY_* $verbosity
      * @param string|null $cwd
      * @return Composer\Config
      */
@@ -174,10 +122,15 @@ abstract class IntegrationTestCase extends \PHPUnit\Framework\TestCase
         ?string $cwd = null
     ): Composer\Config {
 
-        return Composer\Factory::createConfig(
-            $this->factoryComposerIo($input, $verbosity),
-            $cwd ?? getenv('PACKAGE_PATH')
-        );
+        $path = $cwd;
+        if (($path ?? '') === '') {
+            $path = getenv('PACKAGE_PATH');
+            if ($path === false) {
+                $path = null;
+            }
+        }
+
+        return Composer\Factory::createConfig($this->factoryComposerIo($input, $verbosity), $path);
     }
 
     /**
@@ -185,7 +138,7 @@ abstract class IntegrationTestCase extends \PHPUnit\Framework\TestCase
      */
     protected function factoryComposer(): Composer\Composer
     {
-        $path = getenv('PACKAGE_PATH') . '/composer.json';
+        $path = ((string) getenv('PACKAGE_PATH')) . '/composer.json';
 
         return Composer\Factory::create($this->factoryComposerIo(), $path, true);
     }
@@ -203,41 +156,16 @@ abstract class IntegrationTestCase extends \PHPUnit\Framework\TestCase
     }
 
     /**
-     * @param string $cwd
-     * @return PhpProcess
-     */
-    protected function factoryPhpProcess(?string $cwd = null): PhpProcess
-    {
-        $php = (new PhpExecutableFinder())->find() ?: 'php';
-
-        return new PhpProcess($php, $this->factorySystemProcess($cwd));
-    }
-
-    /**
      * @return UrlDownloader
      */
     protected function factoryUrlDownloader(): UrlDownloader
     {
-        $ver = Composer\Composer::RUNTIME_API_VERSION;
-        if (version_compare($ver, '2', '<')) {
-            /** @noinspection PhpUndefinedMethodInspection */
-            return UrlDownloader::newV1(
-                Factory::createRemoteFilesystem(
-                    $this->factoryComposerIo(),
-                    $this->factoryComposerConfig()
-                ),
-                new Filesystem(new ComposerFilesystem()),
-                false
-            );
-        }
-
-        return UrlDownloader::newV2(
+        return new UrlDownloader(
             Factory::createHttpDownloader(
                 $this->factoryComposerIo(),
                 $this->factoryComposerConfig()
             ),
-            new Filesystem(new ComposerFilesystem()),
-            false
+            new ComposerFilesystem(),
         );
     }
 }

@@ -11,28 +11,15 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Step;
 
-final class ScriptHaltSignal
+final readonly class ScriptHaltSignal
 {
-    /**
-     * @var string
-     */
-    private $reason;
-    /**
-     * @var bool
-     */
-    private $propagationStopped;
-    /**
-     * @var bool
-     */
-    private $stepHalted;
-
     /**
      * @param string $reason
      * @return ScriptHaltSignal
      */
     public static function stopPropagation(string $reason): ScriptHaltSignal
     {
-        return new self($reason, true, false);
+        return new self($reason, propagationStopped: true, stepHalted: false);
     }
 
     /**
@@ -41,7 +28,7 @@ final class ScriptHaltSignal
      */
     public static function haltStep(string $reason): ScriptHaltSignal
     {
-        return new self($reason, true, true);
+        return new self($reason, propagationStopped: true, stepHalted: true);
     }
 
     /**
@@ -50,7 +37,7 @@ final class ScriptHaltSignal
      */
     public static function haltStepContinuePropagation(string $reason): ScriptHaltSignal
     {
-        return new self($reason, false, true);
+        return new self($reason, propagationStopped: false, stepHalted: true);
     }
 
     /**
@@ -58,11 +45,11 @@ final class ScriptHaltSignal
      * @param bool $propagationStopped
      * @param bool $stepHalted
      */
-    private function __construct(string $reason, bool $propagationStopped, bool $stepHalted)
-    {
-        $this->reason = $reason;
-        $this->propagationStopped = $propagationStopped;
-        $this->stepHalted = $stepHalted;
+    private function __construct(
+        private string $reason,
+        private bool $propagationStopped,
+        private bool $stepHalted
+    ) {
     }
 
     /**

@@ -11,8 +11,12 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Step;
 
+use Composer\Util\Filesystem as ComposerFilesystem;
 use WeCodeMore\WpStarter\Config\Config;
+use WeCodeMore\WpStarter\Util\FileContentBuilder;
+use WeCodeMore\WpStarter\Util\Filesystem;
 use WeCodeMore\WpStarter\Util\Locator;
+use WeCodeMore\WpStarter\Util\MuPluginList;
 use WeCodeMore\WpStarter\Util\Paths;
 
 /**
@@ -25,35 +29,18 @@ use WeCodeMore\WpStarter\Util\Paths;
  * This step creates a MU plugin, placed in the proper folder, that loads all the MU plugins that
  * Composer placed in subfolder.
  */
-final class MuLoaderStep implements FileCreationStep, ConditionalStep
+final readonly class MuLoaderStep implements FileCreationStep
 {
-    public const NAME = 'muloader';
+    public const NAME = 'build-mu-loader';
     public const TARGET_FILE_NAME = 'wpstarter-mu-loader.php';
 
-    /**
-     * @var \WeCodeMore\WpStarter\Util\MuPluginList
-     */
-    private $list;
+    private MuPluginList $list;
+    private Filesystem $filesystem;
+    private ComposerFilesystem $composerFilesystem;
+    private FileContentBuilder $builder;
 
-    /**
-     * @var \WeCodeMore\WpStarter\Util\FileContentBuilder
-     */
-    private $builder;
-
-    /**
-     * @var \WeCodeMore\WpStarter\Util\Filesystem
-     */
-    private $filesystem;
-
-    /**
-     * @var array<string, string>
-     */
-    private $muPlugins = [];
-
-    /**
-     * @var \Composer\Util\Filesystem
-     */
-    private $composerFilesystem;
+    /** @var array<string, string> */
+    private array $muPlugins;
 
     /**
      * @param Locator $locator
@@ -81,9 +68,9 @@ final class MuLoaderStep implements FileCreationStep, ConditionalStep
      */
     public function allowed(Config $config, Paths $paths): bool
     {
-        $this->muPlugins = $this->list->pluginsList($config);
+        $this->ensureMuPlugins($config);
 
-        return (bool)$this->muPlugins;
+        return $this->muPlugins !== [];
     }
 
     /**
@@ -102,6 +89,8 @@ final class MuLoaderStep implements FileCreationStep, ConditionalStep
      */
     public function run(Config $config, Paths $paths): int
     {
+        $this->ensureMuPlugins($config);
+
         $muPluginsPaths = [];
         $base = $this->targetPath($paths);
         foreach ($this->muPlugins as $path) {
@@ -138,10 +127,13 @@ final class MuLoaderStep implements FileCreationStep, ConditionalStep
     }
 
     /**
-     * @return string
+     * @param Config $config
+     * @return void
      */
-    public function conditionsNotMet(): string
+    private function ensureMuPlugins(Config $config): void
     {
-        return 'No MU plugin found, no need for a loader.';
+        if (!isset($this->muPlugins)) {
+            $this->muPlugins = $this->list->pluginsList($config);
+        }
     }
 }

@@ -1,0 +1,46 @@
+name: wpstarter-e2e
+
+services:
+
+    db:
+        image: mysql:8.4
+        environment:
+            MYSQL_ROOT_PASSWORD: root
+            MYSQL_DATABASE: wordpress
+            MYSQL_USER: wordpress
+            MYSQL_PASSWORD: wordpress
+        tmpfs:
+            - /var/lib/mysql
+        healthcheck:
+            test: [ "CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot" ]
+            interval: 2s
+            timeout: 5s
+            retries: 60
+
+    phpunit:
+        build:
+            context: .
+            args:
+                PHP_VERSION: ${PHP_VERSION:-8.4}
+        depends_on:
+            db:
+                condition: service_healthy
+        environment:
+            E2E_DB_HOST: db
+            E2E_DB_ROOT_PASSWORD: root
+            E2E_DB_NAME: wordpress
+        volumes:
+            - ../../../:/wpstarter:ro
+            - ../:/e2e:ro
+            - composer-cache:/composer-cache
+        extra_hosts:
+            - "actual-env.e2e:127.0.0.1"
+            - "compat.e2e:127.0.0.1"
+            - "content-and-ask.e2e:127.0.0.1"
+            - "custom-layout.e2e:127.0.0.1"
+            - "custom-steps.e2e:127.0.0.1"
+            - "multisite.e2e:127.0.0.1"
+            - "other-host.e2e:127.0.0.1"
+
+volumes:
+    composer-cache:

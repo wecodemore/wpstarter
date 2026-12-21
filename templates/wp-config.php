@@ -8,6 +8,8 @@
  * are required, you can get them from your web host.
  */
 
+declare(strict_types=1);
+
 use WeCodeMore\WpStarter\Env\WordPressEnvBridge;
 
 DEBUG_INFO_INIT: {
@@ -35,7 +37,7 @@ AUTOLOAD: {
     $debugInfo['autoload-path'] = [
         'label' => 'Autoload path',
         'value' => realpath(__DIR__ . '{{{AUTOLOAD_PATH}}}'),
-        'debug' => realpath(__DIR__ . '{{{AUTOLOAD_PATH}}}')
+        'debug' => realpath(__DIR__ . '{{{AUTOLOAD_PATH}}}'),
     ];
     $debugInfo['base-path'] = [
         'label' => 'Project root path',
@@ -50,23 +52,29 @@ AUTOLOAD: {
 } #@@/AUTOLOAD
 
 WPS_GETENV_FUNCTION: {
-    function wpstarter_getenv(?string $key) {
+    function wpstarter_getenv(?string $key): mixed
+    {
         static $env;
         if ($env && ($key === null)) {
-            throw new TypeError('wpstarter_env(): Argument #1 ($key) must be of type string, null given.');
+            throw new TypeError(
+                'wpstarter_getenv(): Argument #1 ($key) must be of type string, null given.'
+            );
         }
         if ($key === '') {
-            throw new InvalidArgumentException('wpstarter_env(): Argument #1 ($key) must be a non-empty string.');
+            throw new InvalidArgumentException(
+                'wpstarter_getenv(): Argument #1 ($key) must be a non-empty string.'
+            );
         }
         if (!$env) {
             $envCacheEnabled = filter_var('{{{CACHE_ENV}}}', FILTER_VALIDATE_BOOLEAN);
             $envCacheFile = WPSTARTER_ENV_PATH . WordPressEnvBridge::CACHE_DUMP_FILE;
             $env = $envCacheEnabled
                 ? WordPressEnvBridge::buildFromCacheDump($envCacheFile)
-                : new WordPressEnvBridge();
+                : WordPressEnvBridge::new();
         }
         return ($key === null) ? $env : $env->read($key);
     }
+
     $envLoader = wpstarter_getenv(null);
 } #@@/WPS_GETENV_FUNCTION
 
@@ -251,7 +259,7 @@ URL_CONSTANTS : {
     }
 
     /** Set WordPress other URL / path constants not set via environment variables. */
-    defined('WP_SITEURL') or define('WP_SITEURL', rtrim(WP_HOME, '/') . '/{{{WP_SITEURL_RELATIVE}}}');
+    defined('WP_SITEURL') or define('WP_SITEURL', rtrim(WP_HOME, '/') . rtrim('/{{{WP_SITEURL_RELATIVE}}}', '/'));
     defined('WP_CONTENT_DIR') or define('WP_CONTENT_DIR', realpath(__DIR__ . '{{{WP_CONTENT_PATH}}}'));
     defined('WP_CONTENT_URL') or define('WP_CONTENT_URL', rtrim(WP_HOME, '/') . '/{{{WP_CONTENT_URL_RELATIVE}}}');
 } #@@/URL_CONSTANTS
@@ -285,7 +293,7 @@ ENV_CACHE : {
     /** On shutdown, we dump environment so that on subsequent requests we can load it faster */
     if ('{{{CACHE_ENV}}}' && $envLoader->isWpSetup()) {
         register_shutdown_function(
-            static function () use ($envLoader, $envType) {
+            static function () use ($envLoader, $envType): void {
                 $isLocal = $envType === 'local';
                 $isDevMode = defined('WP_DEVELOPMENT_MODE') && WP_DEVELOPMENT_MODE;
                 if (!apply_filters('wpstarter.skip-cache-env', $isLocal || $isDevMode, $envType)) {
@@ -318,16 +326,10 @@ CLEAN_UP : {
 } #@@/CLEAN_UP
 
 WP_CLI_HACK : {
-    if (defined('WP_STARTER_WP_CONFIG_PATH') && defined('WP_CLI') && \WP_CLI) {
+    if (defined('WP_STARTER_WP_CONFIG_PATH') && defined('WP_CLI') && WP_CLI) {
         return;
     }
 } #@@/WP_CLI_HACK
-
-###################################################################################################
-#  I've seen things you people wouldn't believe. Attack ships on fire off the shoulder of Orion.  #
-#                 I watched C-beams glitter in the dark near the Tannhäuser Gate.                 #
-#            All those moments will be lost in time, like tears in rain. Time to die.             #
-###################################################################################################
 
 /* That's all, stop editing! Happy blogging. */
 

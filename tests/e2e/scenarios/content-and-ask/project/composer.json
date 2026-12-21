@@ -1,0 +1,50 @@
+{
+    "name": "wpstarter-e2e/content-and-ask",
+    "description": "WP Starter e2e tets, scenario 6.",
+    "type": "project",
+    "license": "MIT",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "/wpstarter",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "wecodemore/wpstarter": "4.x-dev"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "packages/*",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "require": {
+        "roots/wordpress-core-installer": "*",
+        "roots/wordpress-full": "*",
+        "wecodemore/wpstarter": "4.x-dev",
+        "wpstarter-e2e/cache-dropins": "*@dev",
+        "wpstarter-e2e/plugin-as-mu": "*@dev"
+    },
+    "config": {
+        "allow-plugins": {
+            "composer/installers": true,
+            "roots/wordpress-core-installer": true,
+            "wecodemore/wpstarter": true
+        },
+        "secure-http": false
+    },
+    "extra": {
+        "wordpress-install-dir": "public/wp",
+        "wordpress-content-dir": "public/content",
+        "installer-paths": {
+            "public/content/mu-plugins/{$name}/": ["wpstarter-e2e/plugin-as-mu", "type:wordpress-muplugin"],
+            "public/content/plugins/{$name}/": ["type:wordpress-plugin"],
+            "public/content/themes/{$name}/": ["type:wordpress-theme"],
+            "vendor/{$vendor}/{$name}/": ["type:wordpress-dropin"]
+        }
+    }
+}

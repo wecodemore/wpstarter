@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Step;
 
+use Composer\Util\Filesystem;
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Env\WordPressEnvBridge;
 use WeCodeMore\WpStarter\Util\Locator;
@@ -19,14 +20,11 @@ use WeCodeMore\WpStarter\Util\Paths;
 /**
  * Clean environment cache file.
  */
-final class FlushEnvCacheStep implements ConditionalStep
+final readonly class FlushEnvCacheStep implements ConditionalStep
 {
     public const NAME = 'flushenvcache';
 
-    /**
-     * @var \Composer\Util\Filesystem
-     */
-    private $filesystem;
+    private Filesystem $filesystem;
 
     /**
      * @param Locator $locator
@@ -51,11 +49,7 @@ final class FlushEnvCacheStep implements ConditionalStep
      */
     public function allowed(Config $config, Paths $paths): bool
     {
-        /** @var string $envDir */
-        $envDir = $config[Config::ENV_DIR]->unwrapOrFallback($paths->root());
-        $envCacheFile = "{$envDir}/" . WordPressEnvBridge::CACHE_DUMP_FILE;
-
-        return file_exists($envCacheFile);
+        return file_exists($this->envCacheFile($config, $paths));
     }
 
     /**
@@ -65,11 +59,22 @@ final class FlushEnvCacheStep implements ConditionalStep
      */
     public function run(Config $config, Paths $paths): int
     {
-        /** @var string $envDir */
-        $envDir = $config[Config::ENV_DIR]->unwrapOrFallback($paths->root());
-        $envCacheFile = "{$envDir}/" . WordPressEnvBridge::CACHE_DUMP_FILE;
+        $envCacheFile = $this->envCacheFile($config, $paths);
 
         return $this->filesystem->remove($envCacheFile) ? self::SUCCESS : self::ERROR;
+    }
+
+    /**
+     * @param Config $config
+     * @param Paths $paths
+     * @return string
+     */
+    private function envCacheFile(Config $config, Paths $paths): string
+    {
+        // Relative to root, like in WpConfigStep. When "env-dir" is not set, env is in root.
+        /** @var string $envDirName */
+        $envDirName = $config->get(Config::ENV_DIR)->unwrapOrFallback('');
+        return $paths->root($envDirName . WordPressEnvBridge::CACHE_DUMP_FILE);
     }
 
     /**

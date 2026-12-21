@@ -11,17 +11,19 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Step;
 
-use WeCodeMore\WpStarter\Io\Io;
 use WeCodeMore\WpStarter\Config\Config;
+use WeCodeMore\WpStarter\Io\Io;
+use WeCodeMore\WpStarter\Util\FileContentBuilder;
 use WeCodeMore\WpStarter\Util\Filesystem;
 use WeCodeMore\WpStarter\Util\Locator;
 use WeCodeMore\WpStarter\Util\Paths;
+use WeCodeMore\WpStarter\Util\Salter;
 use WeCodeMore\WpStarter\Util\UrlDownloader;
 
 /**
  * Steps that stores .env.example in root folder.
  *
- * WP Starter requires a .env file to make a WordPress installation usable.
+ * WP Starter can use a .env file to make a WordPress installation usable.
  * This step place a .env.example files in project root which serves as example to build the actual
  * .env file and includes all the possible configuration values that WordPress uses plus a few
  * that are specific to WP Starter.
@@ -30,30 +32,13 @@ final class EnvExampleStep implements FileCreationStep, OptionalStep, Conditiona
 {
     public const NAME = 'envexample';
 
-    /**
-     * @var Config
-     */
-    private $config;
-
-    /**
-     * @var Filesystem
-     */
-    private $filesystem;
-
-    /**
-     * @var UrlDownloader
-     */
-    private $urlDownloader;
-
-    /**
-     * @var string
-     */
-    private $error = '';
-
-    /**
-     * @var string
-     */
-    private $reason = '';
+    private readonly Config $config;
+    private readonly Filesystem $filesystem;
+    private readonly UrlDownloader $urlDownloader;
+    private readonly FileContentBuilder $builder;
+    private readonly Salter $salter;
+    private string $error = '';
+    private string $reason = '';
 
     /**
      * @param Locator $locator
@@ -63,6 +48,8 @@ final class EnvExampleStep implements FileCreationStep, OptionalStep, Conditiona
         $this->config = $locator->config();
         $this->filesystem = $locator->filesystem();
         $this->urlDownloader = $locator->urlDownloader();
+        $this->builder = $locator->fileContentBuilder();
+        $this->salter = $locator->salter();
     }
 
     /**
@@ -80,20 +67,26 @@ final class EnvExampleStep implements FileCreationStep, OptionalStep, Conditiona
      */
     public function allowed(Config $config, Paths $paths): bool
     {
-        if ($config[Config::ENV_EXAMPLE]->is(false)) {
+        if ($config->get(Config::ENV_EXAMPLE)->is(false)) {
             $this->reason = sprintf('disabled via "%s" configuration', Config::ENV_EXAMPLE);
 
             return false;
         }
 
-        /** @var string $envFileName */
-        $envFileName = $config[Config::ENV_FILE]->unwrapOrFallback('.env');
-        /** @var string $envDir */
-        $envDir = $config[Config::ENV_DIR]->unwrapOrFallback($paths->root());
-        $envFile = $this->filesystem->normalizePath("{$envDir}/{$envFileName}");
+        if (is_file($this->targetPath($paths))) {
+            $this->reason = '.env.example file already exists';
 
-        if (is_file($paths->root($envFile))) {
-            $this->reason = sprintf('environment file already exists', Config::ENV_EXAMPLE);
+            return false;
+        }
+
+        /** @var string $envFileName */
+        $envFileName = $config->get(Config::ENV_FILE)->unwrapOrFallback('.env');
+        /** @var string $envDir */
+        $envDir = $config->get(Config::ENV_DIR)->unwrapOrFallback('');
+        $envFile = $paths->root("{$envDir}/{$envFileName}");
+
+        if (is_file($envFile)) {
+            $this->reason = sprintf('environment file "%s" already exists', $envFile);
 
             return false;
         }
@@ -110,9 +103,9 @@ final class EnvExampleStep implements FileCreationStep, OptionalStep, Conditiona
     public function targetPath(Paths $paths): string
     {
         /** @var string $envDir */
-        $envDir = $this->config[Config::ENV_DIR]->unwrap();
+        $envDir = $this->config->get(Config::ENV_DIR)->unwrapOrFallback('');
 
-        return $this->filesystem->normalizePath("{$envDir}/.env.example");
+        return $paths->root("{$envDir}/.env.example");
     }
 
     /**
@@ -122,11 +115,8 @@ final class EnvExampleStep implements FileCreationStep, OptionalStep, Conditiona
      */
     public function askConfirm(Config $config, Io $io): bool
     {
-        if ($config[Config::ENV_EXAMPLE]->is(OptionalStep::ASK)) {
-            $lines = [
-                'Do you want to save .env.example file to',
-                'your project folder?',
-            ];
+        if ($config->get(Config::ENV_EXAMPLE)->is(OptionalStep::ASK)) {
+            $lines = ['Do you want to save .env.example file to your project folder?'];
 
             return $io->askConfirm($lines, true);
         }
@@ -142,46 +132,24 @@ final class EnvExampleStep implements FileCreationStep, OptionalStep, Conditiona
     public function run(Config $config, Paths $paths): int
     {
         /** @var string|bool $source */
-        $source = $this->config[Config::ENV_EXAMPLE]->unwrapOrFallback(false);
-        if (!$source) {
+        $source = $this->config->get(Config::ENV_EXAMPLE)->unwrapOrFallback(false);
+        if (($source === false) || ($source === '')) {
             return Step::NONE;
         }
 
-        $destination = $this->targetPath($paths);
-
-        if (is_string($source) && filter_var($source, FILTER_VALIDATE_URL)) {
-            return $this->download($source, $destination);
-        }
-
-        $isAsk = $source === OptionalStep::ASK;
-
-        if (!$isAsk && is_string($source)) {
-            $realpath = realpath($source);
-            if (!$realpath) {
-                $this->error = "{$source} is not a valid valid relative path to env-example file.";
-
-                return Step::ERROR;
+        [$content, $isDefault] = $this->retrieveSourceContent($source, $paths);
+        if ($content === null) {
+            if ($this->error === '') {
+                $this->error = 'Error retrieving env-example template contents.';
             }
-
-            return $this->copy($paths, $destination, $realpath);
+            return Step::ERROR;
         }
 
-        return $this->copy($paths, $destination);
-    }
+        $toWrite = $isDefault
+            ? $this->builder->render($content, $this->salter->keys())
+            : $content;
 
-    /**
-     * Download a remote .env.example in root folder.
-     *
-     * @param non-empty-string $url
-     * @param string $destination
-     * @return int
-     */
-    private function download(string $url, string $destination): int
-    {
-        if (!$this->urlDownloader->save($url, $destination)) {
-            $error = $this->urlDownloader->error();
-            $this->error = "Error downloading and saving {$url}: {$error}";
-
+        if (!$this->filesystem->writeContent($toWrite, $this->targetPath($paths))) {
             return self::ERROR;
         }
 
@@ -189,26 +157,53 @@ final class EnvExampleStep implements FileCreationStep, OptionalStep, Conditiona
     }
 
     /**
-     * Copy a .env.example in root folder.
-     *
-     * @param  Paths $paths
-     * @param  string $destination
-     * @param  string|null $source
-     * @return int
+     * @param true|string $source
+     * @param Paths $paths
+     * @return array{string|null, bool}
      */
-    private function copy(Paths $paths, string $destination, ?string $source = null): int
+    private function retrieveSourceContent(true|string $source, Paths $paths): array
     {
-        if ($source === null) {
-            $source = $paths->template('.env.example');
+        $template = $paths->template('.env.example');
+
+        if (($source === true) || ($source === OptionalStep::ASK)) {
+            $contents = file_get_contents($template);
+            if (($contents === false)) {
+                $this->error = "Could not read source of env-example file from {$template}.";
+
+                return [null, true];
+            }
+            return [$contents, true];
         }
 
-        if ($this->filesystem->copyFile($source, $destination)) {
-            return self::SUCCESS;
+        if (filter_var($source, FILTER_VALIDATE_URL) !== false) {
+            /** @var non-empty-string $source */
+            $contents = $this->urlDownloader->fetch($source);
+            $error = $this->urlDownloader->error();
+            if ($error !== '') {
+                $this->error = "Could not fetch source of env-example file from {$source}. ";
+                $this->error .= $error;
+
+                return [null, false];
+            }
+            return [$contents, false];
         }
 
-        $this->error = 'Error on copy default .env.example in root folder.';
+        $realpath = realpath($source);
+        if ($realpath === false) {
+            $this->error = "{$source} is not a valid relative path to env-example file.";
 
-        return self::ERROR;
+            return [null, false];
+        }
+
+        $isDefault = realpath($template) === $realpath;
+        $contents = file_get_contents($realpath);
+        if (($contents === false)) {
+            $this->error = "Could not read source of env-example file from {$realpath}.";
+
+            return [null, $isDefault];
+        }
+
+        return [$contents, $isDefault];
     }
 
     /**

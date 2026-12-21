@@ -1,0 +1,37 @@
+{
+    "name": "wpstarter-e2e/actual-environment",
+    "description": "WP Starter e2e tets, scenario 4.",
+    "type": "project",
+    "license": "MIT",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "/wpstarter",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "wecodemore/wpstarter": "4.x-dev"
+                }
+            }
+        }
+    ],
+    "require": {
+        "wecodemore/wpstarter": "4.x-dev"
+    },
+    "config": {
+        "allow-plugins": {
+            "composer/installers": true,
+            "wecodemore/wpstarter": true
+        }
+    },
+    "extra": {
+        "wordpress-install-dir": "public/wordpress",
+        "wordpress-content-dir": "public/wp-content",
+        "wpstarter": {
+            "require-wp": false,
+            "move-content": true,
+            "env-example": "resources/env.example",
+            "db-check": "health"
+        }
+    }
+}

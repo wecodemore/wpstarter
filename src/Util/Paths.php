@@ -20,7 +20,7 @@ use Composer\Util\Filesystem;
  * Many paths can be configured, this helper provides a way to do the configuration parsing only
  * once that use helper methods to obtain relative or absolute paths to specific folders.
  */
-final class Paths implements \ArrayAccess
+final class Paths
 {
     public const ROOT = 'root';
     public const VENDOR = 'vendor';
@@ -29,36 +29,18 @@ final class Paths implements \ArrayAccess
     public const WP_PARENT = 'wp-parent';
     public const WP_CONTENT = 'wp-content';
     public const WP_STARTER = 'wp-starter';
+    public const TEMPLATES = 'templates';
 
-    /**
-     * @var Config
-     */
-    private $config;
+    /** @var array<string> */
+    private array $customTemplatesDir = [];
 
-    /**
-     * @var array
-     */
-    private $extra;
-
-    /**
-     * @var Filesystem
-     */
-    private $filesystem;
-
-    /**
-     * @var string[]
-     */
-    private $customTemplatesDir = [];
-
-    /**
-     * @var array<string,string>|null
-     */
-    private $paths;
+    /** @var array<string,string>|null */
+    private array|null $paths = null;
 
     /**
      * @param string $root
      * @param Config $config
-     * @param array $extra
+     * @param array<mixed> $extra
      * @param Filesystem $filesystem
      * @return Paths
      */
@@ -80,26 +62,43 @@ final class Paths implements \ArrayAccess
     }
 
     /**
+     * @param string $path
+     * @param string $parent
+     * @return bool
+     */
+    public static function isPathIn(string $path, string $parent): bool
+    {
+        $path = rtrim($path, '/');
+        $parent = rtrim($parent, '/');
+
+        return ($path === $parent) || str_starts_with($path, "{$parent}/");
+    }
+
+    /**
      * @param Config $config
-     * @param array $extra
+     * @param array<mixed> $extra
      * @param Filesystem $filesystem
      */
-    public function __construct(Config $config, array $extra, Filesystem $filesystem)
-    {
-        $this->config = $config;
-        $this->extra = $extra;
-        $this->filesystem = $filesystem;
+    public function __construct(
+        private readonly Config $config,
+        private readonly array $extra,
+        private readonly Filesystem $filesystem
+    ) {
     }
 
     /**
      * @param string $templatesRootDir
-     * @return void
+     * @return bool False if the given path is not an existing directory, so it was not added.
      */
-    public function useCustomTemplatesDir(string $templatesRootDir): void
+    public function useCustomTemplatesDir(string $templatesRootDir): bool
     {
-        if (is_dir($templatesRootDir)) {
-            $this->customTemplatesDir[] = rtrim($templatesRootDir, '/');
+        if (!is_dir($templatesRootDir)) {
+            return false;
         }
+
+        $this->customTemplatesDir[] = rtrim($templatesRootDir, '/');
+
+        return true;
     }
 
     /**
@@ -109,7 +108,7 @@ final class Paths implements \ArrayAccess
      */
     public function absolute(string $pathName, string $to = ''): string
     {
-        if (!$this->offsetExists($pathName)) {
+        if (!$this->has($pathName)) {
             throw new \InvalidArgumentException(
                 sprintf('%s is not a valid WP Starter path key.', $pathName)
             );
@@ -125,7 +124,7 @@ final class Paths implements \ArrayAccess
      */
     public function relativeToRoot(string $pathName, string $to = ''): string
     {
-        if (!$this->offsetExists($pathName)) {
+        if (!$this->has($pathName)) {
             throw new \InvalidArgumentException(
                 sprintf('%s is not a valid WP Starter path key.', $pathName)
             );
@@ -141,7 +140,9 @@ final class Paths implements \ArrayAccess
         );
 
         $to = $this->to('', $to);
-        $to and $subdir = rtrim($subdir, '/\\') . $to;
+        if ($to !== '') {
+            $subdir = rtrim($subdir, '/\\') . $to;
+        }
 
         return $subdir;
     }
@@ -225,51 +226,39 @@ final class Paths implements \ArrayAccess
     }
 
     /**
-     * @param mixed $offset
+     * @param string $offset
      * @return bool
-     *
-     * @psalm-assert array<string, string> $this->paths
      */
-    #[\ReturnTypeWillChange]
-    public function offsetExists($offset)
+    public function has(string $offset): bool
     {
         if (!is_array($this->paths)) {
             $this->paths = $this->parse();
-        }
-
-        if (!is_string($offset)) {
-            throw new \InvalidArgumentException(
-                sprintf('%s offset must be a string, %s given.', __CLASS__, gettype($offset))
-            );
         }
 
         return array_key_exists($offset, $this->paths);
     }
 
     /**
-     * @param string $offset
+     * @param string $key
      * @return string
      */
-    #[\ReturnTypeWillChange]
-    public function offsetGet($offset)
+    public function get(string $key): string
     {
-        if (!$this->offsetExists($offset)) {
-            throw new \OutOfRangeException(
-                sprintf('%s is not a valid WP Starter path index.', $offset)
-            );
+        if (!$this->has($key)) {
+            throw new \OutOfRangeException("'{$key}' is not a valid WP Starter path index.");
         }
 
-        return $this->paths[$offset];
+        return $this->paths[$key];
     }
 
     /**
      * @param string $offset
      * @param string $value
+     * @return void
      */
-    #[\ReturnTypeWillChange]
-    public function offsetSet($offset, $value)
+    public function set(string $offset, string $value): void
     {
-        if ($this->offsetExists($offset)) {
+        if ($this->has($offset)) {
             throw new \BadMethodCallException(
                 sprintf(
                     '%s is append-only: can\'t set %s path because that name is already set.',
@@ -283,14 +272,21 @@ final class Paths implements \ArrayAccess
     }
 
     /**
-     * Disabled.
-     *
-     * @param string $offset
+     * @return array<string, string|list<string>>
      */
-    #[\ReturnTypeWillChange]
-    public function offsetUnset($offset)
+    public function toArray(): array
     {
-        throw new \BadMethodCallException(sprintf('%s class does not support unset.', __CLASS__));
+        if (!is_array($this->paths)) {
+            $this->paths = $this->parse();
+        }
+
+        $paths = $this->paths;
+        $paths[self::TEMPLATES] = [$this->wpStarter('templates')];
+        foreach ($this->customTemplatesDir as $dir) {
+            $paths[self::TEMPLATES][] = $dir;
+        }
+
+        return $paths;
     }
 
     /**
@@ -299,31 +295,39 @@ final class Paths implements \ArrayAccess
      */
     private function parse(?string $root = null): array
     {
-        $vendorDir = (string)$this->config->get('vendor-dir');
-        $binDir = (string)$this->config->get('bin-dir');
+        /** @var string $vendorDir */
+        $vendorDir = $this->config->get('vendor-dir');
+
+        /** @var string $binDir */
+        $binDir = $this->config->get('bin-dir');
+
         $cwd = $this->cwd($root, $vendorDir);
 
+        /** @var string $wpInstallDir */
         $wpInstallDir = $this->extra['wordpress-install-dir'] ?? 'wordpress';
+
+        /** @var string $wpContentDir */
         $wpContentDir = $this->extra['wordpress-content-dir'] ?? 'wp-content';
+
         $wpFullDir = $this->filesystem->normalizePath("{$cwd}/{$wpInstallDir}");
         $wpContentFullDir = $this->filesystem->normalizePath("{$cwd}/{$wpContentDir}");
         $wpParentDir = ($wpFullDir === $cwd) ? $wpFullDir : dirname($wpFullDir);
 
-        if (strpos($wpFullDir, $cwd) !== 0) {
+        if (!self::isPathIn($wpFullDir, $cwd)) {
             throw new \Exception(
                 'Config for WP install dir is pointing a dir outside root, '
                 . 'WP Starter does not support that.'
             );
         }
 
-        if (strpos($wpContentFullDir, $cwd) !== 0 || ($cwd === $wpContentFullDir)) {
+        if (!self::isPathIn($wpContentFullDir, $cwd) || ($cwd === $wpContentFullDir)) {
             $to = ($cwd === $wpContentFullDir) ? 'root dir' : 'a dir outside root';
             throw new \Exception(
-                "Config for WP config dir is pointing to {$to}, WP Starter does not support that."
+                "Config for WP content dir is pointing to {$to}, WP Starter does not support that."
             );
         }
 
-        if (strpos($wpContentFullDir, $wpParentDir) !== 0) {
+        if (!self::isPathIn($wpContentFullDir, $wpParentDir)) {
             throw new \Exception(
                 'WP content folder must share parent folder with WP folder, or be contained in it.'
                 . ' Use the "wordpress-content-dir" setting to properly set it'
@@ -349,11 +353,13 @@ final class Paths implements \ArrayAccess
     private function to(string $base, string $to): string
     {
         $path = $base;
-        if ($to) {
-            $trail = in_array(substr($to, -1, 1), ['\\', '/'], true);
-            $to = '/' . trim($this->filesystem->normalizePath($to), '/');
-            $path = $this->filesystem->normalizePath($base . $to);
-            $trail and $path .= '/';
+        if ($to !== '') {
+            $hasTrail = str_ends_with($to, '/') || str_ends_with($to, '\\');
+            $to = trim($to, '\\/');
+            $path = $this->filesystem->normalizePath("{$base}/{$to}");
+            if ($hasTrail) {
+                $path .= '/';
+            }
         }
 
         return $path;
@@ -366,12 +372,16 @@ final class Paths implements \ArrayAccess
      */
     private function cwd(?string $root, string $vendorDir): string
     {
-        $cwd = $root ?: getcwd();
-        if (!$cwd) {
+        $cwd = $root;
+        if (($cwd ?? '') === '') {
+            $cwd = getcwd() ?: '';
+        }
+
+        if ($cwd === '') {
             // if the directory containing this file is inside vendor, WP Starter is required as a
             // dependency, otherwise is the root. In the first case the CWD can be determined as
             // the dir containing the vendor, in the second case as the root of the package.
-            $cwd = strpos($this->filesystem->normalizePath(__DIR__), $vendorDir) === 0
+            $cwd = str_starts_with($this->filesystem->normalizePath(__DIR__), $vendorDir)
                 ? dirname($vendorDir)
                 : dirname(__DIR__, 2);
         }

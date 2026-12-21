@@ -11,23 +11,45 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Tests\Unit\Util;
 
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use WeCodeMore\WpStarter\Tests\TestCase;
 use WeCodeMore\WpStarter\Util\Salter;
 
+#[CoversClass(Salter::class)]
 class SalterTest extends TestCase
 {
-    /**
-     * @test
-     */
-    public function testKeys(): void
+    #[Test]
+    public function generatesAllKeysWith64AllowedChars(): void
+    {
+        $keys = (new Salter())->keys();
+        $allowed = '~^[' . preg_quote(Salter::CHARS_1 . Salter::CHARS_2, '~') . ']{64}$~';
+
+        static::assertSame(Salter::KEYS, array_keys($keys));
+        foreach ($keys as $value) {
+            static::assertMatchesRegularExpression($allowed, $value);
+        }
+    }
+
+    #[Test]
+    public function keysAreDistinct(): void
+    {
+        $keys = (new Salter())->keys();
+
+        static::assertCount(count(Salter::KEYS), array_unique($keys));
+    }
+
+    #[Test]
+    public function sameInstanceReturnsSameKeys(): void
     {
         $salter = new Salter();
-        $keys = $salter->keys();
 
-        foreach (Salter::KEYS as $key) {
-            static::assertArrayHasKey($key, $keys);
-            static::assertIsString($keys[$key]);
-            static::assertSame(64, strlen($keys[$key]));
-        }
+        static::assertSame($salter->keys(), $salter->keys());
+    }
+
+    #[Test]
+    public function differentInstancesReturnDifferentKeys(): void
+    {
+        static::assertNotSame((new Salter())->keys(), (new Salter())->keys());
     }
 }

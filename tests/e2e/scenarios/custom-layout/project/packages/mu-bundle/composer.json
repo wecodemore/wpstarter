@@ -1,0 +1,9 @@
+{
+    "name": "wpstarter-e2e/mu-bundle",
+    "description": "MU plugin package with several files: only those with a plugin header are loaded.",
+    "type": "wordpress-muplugin",
+    "license": "MIT",
+    "require": {
+        "composer/installers": "^2"
+    }
+}

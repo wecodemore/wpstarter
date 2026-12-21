@@ -5,73 +5,55 @@ declare(strict_types=1);
 namespace WeCodeMore\WpStarter\Util;
 
 use Composer\Util\Filesystem as ComposerFilesystem;
+use WeCodeMore\WpStarter\Config\Config;
 
 class WpConfigSectionEditor
 {
-    public const APPEND = 1;
-    public const PREPEND = -1;
-    public const REPLACE = 0;
-
-    /**
-     * @var Paths
-     */
-    private $paths;
-
-    /**
-     * @var string|null
-     */
-    private $wpPath;
-
-    /**
-     * @var ComposerFilesystem
-     */
-    private $filesystem;
+    private string|null $wpPath = null;
 
     /**
      * @param Paths $paths
      * @param ComposerFilesystem $filesystem
+     * @param Config|null $config Used to locate wp-config.php (it might not be in root).
      */
-    public function __construct(Paths $paths, ComposerFilesystem $filesystem)
-    {
-        $this->paths = $paths;
-        $this->filesystem = $filesystem;
+    public function __construct(
+        private readonly Paths $paths,
+        private readonly ComposerFilesystem $filesystem,
+        private readonly ?Config $config = null
+    ) {
     }
 
     /**
-     * @param string $pathToFile
      * @param string $section
      * @param string $newContent
      * @return void
      */
     public function append(string $section, string $newContent): void
     {
-        $this->edit($section, $newContent, self::APPEND);
+        $this->edit($section, $newContent, WpConfigEditMode::Append);
     }
 
     /**
-     * @param string $pathToFile
      * @param string $section
      * @param string $newContent
      * @return void
      */
     public function prepend(string $section, string $newContent): void
     {
-        $this->edit($section, $newContent, self::PREPEND);
+        $this->edit($section, $newContent, WpConfigEditMode::Prepend);
     }
 
     /**
-     * @param string $pathToFile
      * @param string $section
      * @param string $newContent
      * @return void
      */
     public function replace(string $section, string $newContent): void
     {
-        $this->edit($section, $newContent, self::REPLACE);
+        $this->edit($section, $newContent, WpConfigEditMode::Replace);
     }
 
     /**
-     * @param string $pathToFile
      * @param string $section
      * @return void
      */
@@ -86,16 +68,14 @@ class WpConfigSectionEditor
      */
     public function sectionContent(string $section): string
     {
-        $safeSection = preg_quote(strtoupper(trim($section)), '~');
-
         preg_match(
-            "~(?:{$safeSection}\s*\:\s*\{)(.+?)(?:\}\s*#@@/{$safeSection})~s",
+            self::sectionRegex(strtoupper(trim($section))),
             $this->currentContent(),
             $matches
         );
 
-        $content = $matches && is_string($matches[1] ?? null) ? $matches[1] : null;
-        if (!$content) {
+        $content = is_string($matches[2] ?? null) ? $matches[2] : '';
+        if ($content === '') {
             return '';
         }
 
@@ -107,11 +87,13 @@ class WpConfigSectionEditor
     /**
      * @param string $section
      * @param string $newContent
-     * @param int $editMode
+     * @param WpConfigEditMode $mode
      * @return void
      */
-    private function edit(string $section, string $newContent, int $editMode): void
+    private function edit(string $section, string $newContent, WpConfigEditMode $mode): void
     {
+        // Same normalization as `sectionContent()`: labels in wp-config.php are uppercase.
+        $section = strtoupper(trim($section));
         $content = $this->currentContent();
 
         $newContentLines = array_map('rtrim', explode("\n", $newContent));
@@ -122,29 +104,28 @@ class WpConfigSectionEditor
             $newSection = '';
         }
 
-        $editing = $this->wrapSectionInEditHash($newSection, $editMode);
-        $isReplace = $editMode === self::REPLACE;
-        if (!$isReplace && (strpos($content, $editing) !== false)) {
+        $isReplace = $mode === WpConfigEditMode::Replace;
+        // Nothing to append or prepend. Replacing with nothing empties the section.
+        if (($newSection === '') && !$isReplace) {
             return;
         }
 
-        if (!$editing) {
-            if (!$isReplace) {
-                return;
-            }
-
-            $editing = PHP_EOL;
-        }
-
-        if (!$isReplace) {
-            $editing = ($editMode === self::APPEND) ? '$2' . "{$editing}\n" : "\n{$editing}" . '$2';
+        $editing = ($newSection === '')
+            ? PHP_EOL
+            : $this->wrapSectionInEditHash($newSection, $mode);
+        if (!$isReplace && str_contains($content, $editing)) {
+            return;
         }
 
         $original = $content;
-        $safeSection = preg_quote($section, '~');
-        $replaced = preg_replace(
-            "~({$safeSection}\s*\:\s*\{)(.+?)(\}\s*#@@/{$safeSection})~s",
-            '$1' . $editing . '$3',
+        // A callback, so that "$n" or "\n" in the new content are not read as backreferences.
+        $replaced = preg_replace_callback(
+            self::sectionRegex($section),
+            static fn (array $matches): string => self::editedSection(
+                $matches,
+                $editing,
+                $mode
+            ),
             $content
         );
 
@@ -157,9 +138,30 @@ class WpConfigSectionEditor
         }
 
         $pathToFile = $this->wpConfigPath();
-        if (!file_put_contents($pathToFile, $replaced)) {
+        if (file_put_contents($pathToFile, $replaced) === false) {
             throw new \Exception("Error writing {$pathToFile} with edited {$section} section.");
         }
+    }
+
+    /**
+     * @param array<array-key, string> $matches
+     * @param string $editing
+     * @param WpConfigEditMode $mode
+     * @return string
+     */
+    private static function editedSection(
+        array $matches,
+        string $editing,
+        WpConfigEditMode $mode
+    ): string {
+
+        $newBody = match ($mode) {
+            WpConfigEditMode::Append => $matches[2] . "{$editing}\n",
+            WpConfigEditMode::Prepend => "\n{$editing}" . $matches[2],
+            WpConfigEditMode::Replace => $editing,
+        };
+
+        return $matches[1] . $newBody . $matches[3];
     }
 
     /**
@@ -167,11 +169,14 @@ class WpConfigSectionEditor
      */
     private function wpConfigPath(): string
     {
-        if ($this->wpPath) {
+        if (($this->wpPath ?? '') !== '') {
             return $this->wpPath;
         }
 
-        $pathToFile = $this->paths->root('wp-config.php');
+        $dir = $this->config?->get(Config::WP_CONFIG_PATH)->unwrapOrFallback();
+        $pathToFile = (is_string($dir) && ($dir !== ''))
+            ? $this->filesystem->normalizePath("{$dir}/wp-config.php")
+            : $this->paths->root('wp-config.php');
         if (!file_exists($pathToFile)) {
             throw new \Exception("Could not find {$pathToFile}.");
         }
@@ -187,8 +192,8 @@ class WpConfigSectionEditor
     private function currentContent(): string
     {
         $pathToFile = $this->wpConfigPath();
-        $content = file_get_contents($pathToFile);
-        if (!$content) {
+        $content = file_get_contents($pathToFile) ?: '';
+        if ($content === '') {
             throw new \Exception("Could not read {$pathToFile} content.");
         }
 
@@ -197,39 +202,32 @@ class WpConfigSectionEditor
 
     /**
      * @param string $section
-     * @param int $editMode
+     * @param WpConfigEditMode $mode
      * @return string
      */
-    private function wrapSectionInEditHash(string $section, int $editMode): string
+    private function wrapSectionInEditHash(string $section, WpConfigEditMode $mode): string
     {
-        if ($editMode === self::REPLACE) {
+        if ($mode === WpConfigEditMode::Replace) {
             return "\n{$section}\n";
         }
-        $file = '-';
-        $line = -1;
-        // phpcs:disable WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace
-        $trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2);
-        // phpcs:enable WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace
-        if (is_array($trace[1] ?? null)) {
-            $file = $this->filesystem->normalizePath($trace[1]['file'] ?? '-');
-            $line = $trace[1]['line'] ?? -1;
-        }
-        $hash = md5(sprintf('%s#%s#%d', preg_replace("~\s+~", '', trim($section)), $file, $line));
-        $id = sprintf('%s-%s', $this->editModeLabel($editMode), $hash);
+        // Only the code is hashed (whitespace-insensitive), so the same append/prepend is a no-op
+        // whoever calls it and wherever WP Starter is installed.
+        $hash = md5((string) preg_replace('~\s+~', '', $section));
+        $id = "{$mode->value}-{$hash}";
 
         return "# <{$id}>\n{$section}\n# </{$id}>";
     }
 
     /**
-     * @param int $mode
-     * @return string
+     * The label must not be part of a longer label, e.g. "CACHE" must not match "ENV_CACHE".
+     *
+     * @param string $section
+     * @return non-empty-string
      */
-    private function editModeLabel(int $mode): string
+    private static function sectionRegex(string $section): string
     {
-        if ($mode === self::REPLACE) {
-            return 'R';
-        }
+        $label = preg_quote($section, '~');
 
-        return ($mode === self::APPEND) ? 'A' : 'P';
+        return "~((?<!\\w){$label}\\s*:\\s*\\{)(.*?)(\\}\\s*#@@/{$label}(?!\\w))~s";
     }
 }

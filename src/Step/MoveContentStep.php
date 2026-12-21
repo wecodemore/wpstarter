@@ -13,7 +13,9 @@ namespace WeCodeMore\WpStarter\Step;
 
 use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Io\Io;
+use WeCodeMore\WpStarter\Util\Filesystem;
 use WeCodeMore\WpStarter\Util\Locator;
+use WeCodeMore\WpStarter\Util\OverwriteHelper;
 use WeCodeMore\WpStarter\Util\Paths;
 
 /**
@@ -25,30 +27,20 @@ use WeCodeMore\WpStarter\Util\Paths;
  * the default themes and plugins are not recognized by WordPress.
  * This step, that can be enabled via configuration, moves the default plugins and themes from the
  * WP wp-content folder to the project wp-content folder, so that WordPress can recognize them.
+ * As alternative it is possible to register the themes' folder inside WordPress folder as
+ * additional theme root, or install themes separately via Composer, that thanks to installer paths
+ * will place them where WordPress can find them.
  */
 final class MoveContentStep implements OptionalStep, ConditionalStep
 {
     public const NAME = 'movecontent';
 
-    /**
-     * @var \WeCodeMore\WpStarter\Util\Filesystem
-     */
-    private $filesystem;
+    private readonly Filesystem $filesystem;
+    private readonly Paths $paths;
+    private readonly OverwriteHelper $overwriteHelper;
 
-    /**
-     * @var \WeCodeMore\WpStarter\Util\Paths
-     */
-    private $paths;
-
-    /**
-     * @var string
-     */
-    private $error = '';
-
-    /**
-     * @var string
-     */
-    private $reason = '';
+    private string $error = '';
+    private string $reason = '';
 
     /**
      * @param Locator $locator
@@ -57,6 +49,7 @@ final class MoveContentStep implements OptionalStep, ConditionalStep
     {
         $this->filesystem = $locator->filesystem();
         $this->paths = $locator->paths();
+        $this->overwriteHelper = $locator->overwriteHelper();
     }
 
     /**
@@ -74,7 +67,7 @@ final class MoveContentStep implements OptionalStep, ConditionalStep
      */
     public function allowed(Config $config, Paths $paths): bool
     {
-        if (!$config[Config::REGISTER_THEME_FOLDER]->is(false)) {
+        if (!$config->get(Config::REGISTER_THEME_FOLDER)->is(false)) {
             $this->reason = sprintf(
                 'not compatible with a non-false "%s" configuration',
                 Config::REGISTER_THEME_FOLDER
@@ -83,7 +76,7 @@ final class MoveContentStep implements OptionalStep, ConditionalStep
             return false;
         }
 
-        if ($config[Config::MOVE_CONTENT]->is(false)) {
+        if ($config->get(Config::MOVE_CONTENT)->is(false)) {
             $this->reason = sprintf(
                 'disabled via "%s" configuration',
                 Config::MOVE_CONTENT
@@ -92,7 +85,7 @@ final class MoveContentStep implements OptionalStep, ConditionalStep
             return false;
         }
 
-        if (!$paths->wpContent()) {
+        if ($paths->wpContent() === '') {
             $this->reason = 'could not determine WordPress content folder';
 
             return false;
@@ -110,17 +103,17 @@ final class MoveContentStep implements OptionalStep, ConditionalStep
      */
     public function askConfirm(Config $config, Io $io): bool
     {
-        if (!$config[Config::MOVE_CONTENT]->is(OptionalStep::ASK)) {
+        if (!$config->get(Config::MOVE_CONTENT)->is(OptionalStep::ASK)) {
             return true;
         }
 
-        $lines = [
-            'Do you want to move default plugins and themes from',
-            'WordPress package wp-content dir to content folder:',
-            '"' . $this->paths->wpContent() . '"',
-        ];
+        $question = sprintf(
+            'Do you want to move default plugins and themes from WordPress package wp-content dir '
+            . 'to content folder: "%s"',
+            $this->paths->wpContent()
+        );
 
-        return $io->askConfirm($lines, true);
+        return $io->askConfirm([$question], true);
     }
 
     /**
@@ -130,18 +123,32 @@ final class MoveContentStep implements OptionalStep, ConditionalStep
      */
     public function run(Config $config, Paths $paths): int
     {
+        $this->error = '';
+
         $from = $paths->wp('wp-content');
         $to = $paths->wpContent();
 
-        if ($from === $to) {
+        if (($from === $to) || !is_dir($from)) {
             return self::NONE;
         }
 
         if (!$this->filesystem->createDir($to)) {
             $this->error = "The folder {$to} does not exist and was not possible to create it.";
+
+            return self::ERROR;
         }
 
-        return $this->filesystem->moveDir($from, $to) ? self::SUCCESS : self::ERROR;
+        $moved = (bool) $config->get(Config::PREVENT_OVERWRITE)->unwrapOrFallback(false)
+            ? $this->moveDirContents($from, $to)
+            : $this->filesystem->moveDir($from, $to);
+
+        if (!$moved) {
+            $this->error = "Failed moving the contents of {$from} to {$to}.";
+
+            return self::ERROR;
+        }
+
+        return self::SUCCESS;
     }
 
     /**
@@ -174,5 +181,46 @@ final class MoveContentStep implements OptionalStep, ConditionalStep
     public function conditionsNotMet(): string
     {
         return $this->reason;
+    }
+
+    /**
+     * @param string $from
+     * @param string $to
+     * @return bool
+     */
+    private function moveDirContents(string $from, string $to): bool
+    {
+        $from = rtrim($this->filesystem->normalizePath($from), '/');
+        $to = rtrim($this->filesystem->normalizePath($to), '/');
+
+        // Collect first: moving files while iterating their folder is unreliable.
+        $sources = [];
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($from, \FilesystemIterator::SKIP_DOTS)
+        );
+        foreach ($iterator as $file) {
+            if (($file instanceof \SplFileInfo) && $file->isFile()) {
+                $sources[] = $this->filesystem->normalizePath($file->getPathname());
+            }
+        }
+
+        $failed = 0;
+        foreach ($sources as $source) {
+            $target = $to . substr($source, strlen($from));
+            if (!$this->overwriteHelper->shouldOverwrite($target)) {
+                continue;
+            }
+            if (!$this->filesystem->moveFile($source, $target)) {
+                $failed++;
+            }
+        }
+
+        if ($failed > 0) {
+            return false;
+        }
+
+        $this->filesystem->removeRealDir($from);
+
+        return true;
     }
 }
