@@ -20,13 +20,13 @@ In WP Starter code, a step is nothing more than a PHP class performing a specifi
 
 
 
-
 ## Default steps
 
 The (current) list of default WP Starter steps is (in order of execution):
 
 | Slug              | Class Name<sup>1</sup> | Notes                 |
 |-------------------|------------------------|-----------------------|
+| checkdb           | `CheckDbStep`          |                       |
 | checkpaths        | `CheckPathStep`        | blocking              |
 | wpconfig          | `WpConfigStep`         | create file, blocking |
 | index             | `IndexStep`            | create file, blocking |
@@ -67,6 +67,21 @@ Considering that `templates-dir` could be any folder, and that WP Starter always
 
 
 ## Steps details
+
+### `CheckDbStep`
+
+When this steps finds database credentials in the environment, it checks that the database is reachable. By default it uses the `mysqlcheck` binary, and if that is not available in teh system, tries a connection using `mysqli` extension, the same that WordPress uses.
+
+When WP Starter is executed in a different environment compared to WordPress, it makes sense to disable this step, by including in the `skip-steps` configuration. Alternatively, it is possble to set the `db-check` configuration to false. 
+The difference of the two approaches is that skipping the steps will not prevent it from running when it is explicitly called as a subcommand: `composer wpstarter checkdb`.
+
+The `db-check` configuration, can be any of `true`, `false`, `"auto"`, `"health"`, `"mysqli"`, and invalid value is assumed `false`, a missing value is assumed `"auto"`.
+
+The latter correspond the default behavior (`mysqlcheck` if possible, fallback to `mysqli`), and `true` does the exact same thing. `"health"` limits the command to `mysqlcheck`, directly failing if that si not available, and `"mysqli"` never tries `mysqlcheck`.
+
+The step is non-blocking. It prints an erro in case of failure, but never stops WP Starter to continue its job.
+
+
 
 ### `CheckPathStep`
 

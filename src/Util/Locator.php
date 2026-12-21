@@ -280,6 +280,7 @@ final class Locator
             fn () => new DbChecker(
                 $this->env(),
                 $this->io(),
+                $this->config(),
                 $this->systemProcess(),
                 $this->executableFinder()
             ),

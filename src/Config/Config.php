@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace WeCodeMore\WpStarter\Config;
 
+use WeCodeMore\WpStarter\Util\DbChecker;
 use WeCodeMore\WpStarter\Util\Filesystem;
 
 /**
@@ -62,7 +63,7 @@ final class Config
         self::CONTENT_DEV_OPERATION => Filesystem::OP_AUTO,
         self::CREATE_VCS_IGNORE_FILE => true,
         self::CUSTOM_STEPS => null,
-        self::DB_CHECK => true,
+        self::DB_CHECK => DbChecker::CHECK_AUTO,
         self::DROPINS => null,
         self::DROPINS_OPERATION => Filesystem::OP_AUTO,
         self::EARLY_HOOKS_FILE => '',

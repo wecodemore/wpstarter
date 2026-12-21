@@ -67,6 +67,7 @@ final class ComposerPlugin implements
     public static function defaultSteps(): array
     {
         return [
+            Step\CheckDbStep::NAME => Step\CheckDbStep::class,
             Step\CheckPathStep::NAME => Step\CheckPathStep::class,
             Step\WpConfigStep::NAME => Step\WpConfigStep::class,
             Step\IndexStep::NAME => Step\IndexStep::class,
@@ -208,17 +209,16 @@ final class ComposerPlugin implements
                 $this->logo();
             }
             $this->compatibilityMode($config);
+
+            $runner = $this->mode->isSelectedStepsCommand()
+                ? Step\Steps::partialMode($this->locator, $this->composer)
+                : Step\Steps::fullMode($this->locator, $this->composer);
+
             if ($factory->isListMode()) {
                 $factory->selectAndFactory($this->locator, $this->composer);
 
                 return;
             }
-            if ($isFullRun) {
-                $this->checkDb($config);
-            }
-            $runner = $this->mode->isSelectedStepsCommand()
-                ? Step\Steps::partialMode($this->locator, $this->composer)
-                : Step\Steps::fullMode($this->locator, $this->composer);
 
             $result = $runner
                 ->addStep(...$this->factoryStepsToRun($factory))
@@ -556,20 +556,6 @@ LOGO;
         // phpcs:enable
 
         $this->io->write("\n{$logo}\n");
-    }
-
-    /**
-     * @param Config\Config $config
-     * @return void
-     */
-    private function checkDb(Config\Config $config): void
-    {
-        $check = $config->get(Config\Config::DB_CHECK);
-        if ($check->not(false)) {
-            $check->is(Util\DbChecker::HEALTH_CHECK)
-                ? $this->locator->dbChecker()->mysqlcheck()
-                : $this->locator->dbChecker()->check();
-        }
     }
 
     /**

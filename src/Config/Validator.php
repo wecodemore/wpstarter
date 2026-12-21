@@ -162,8 +162,10 @@ final readonly class Validator
      */
     public function validateDbCheck(mixed $value): Result
     {
-        if (is_string($value) && (strtolower($value) === DbChecker::HEALTH_CHECK)) {
-            return Result::ok(DbChecker::HEALTH_CHECK);
+        $checks = [DbChecker::CHECK_MYSQLI, DbChecker::CHECK_MYSQLCHECK, DbChecker::CHECK_AUTO];
+        $checkString = is_string($value) ? strtolower($value) : '';
+        if (in_array($checkString, $checks, true)) {
+            return Result::ok($checkString);
         }
 
         return $this->validateBool($value);

@@ -420,11 +420,31 @@ class ValidatorTest extends TestCase
      */
     public static function dbCheckProvider(): iterable
     {
-        yield 'health' => [DbChecker::HEALTH_CHECK, DbChecker::HEALTH_CHECK];
-        yield 'health uppercase' => [strtoupper(DbChecker::HEALTH_CHECK), DbChecker::HEALTH_CHECK];
+        yield 'health' => [DbChecker::CHECK_MYSQLCHECK, DbChecker::CHECK_MYSQLCHECK];
+        yield 'health uppercase' => [
+            strtoupper(DbChecker::CHECK_MYSQLCHECK),
+            DbChecker::CHECK_MYSQLCHECK,
+        ];
+        yield 'mysqli' => [DbChecker::CHECK_MYSQLI, DbChecker::CHECK_MYSQLI];
+        yield 'mysqli uppercase' => [
+            strtoupper(DbChecker::CHECK_MYSQLI),
+            DbChecker::CHECK_MYSQLI,
+        ];
         yield 'true' => [true, true];
-        yield 'bool-like false' => ['off', false];
+        yield 'truish true' => ['true', true];
+        yield 'truish on' => ['on', true];
+        yield 'truish 1' => ['1', true];
+        yield 'false' => [false, false];
+        yield 'falseish false' => ['false', false];
+        yield 'falseish off' => ['off', false];
+        yield 'falseish 0' => ['0', false];
+        yield 'auto' => [DbChecker::CHECK_AUTO, DbChecker::CHECK_AUTO];
+        yield 'auto uppercase' => [
+            strtoupper(DbChecker::CHECK_AUTO),
+            DbChecker::CHECK_AUTO,
+        ];
         yield 'other string' => ['full', self::INVALID];
+        yield 'empty string' => ['', self::INVALID];
     }
 
     /**

@@ -16,6 +16,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Process\ExecutableFinder;
+use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Env\WordPressEnvBridge;
 use WeCodeMore\WpStarter\Tests\TestCase;
 use WeCodeMore\WpStarter\Tests\TestIo;
@@ -30,10 +31,8 @@ class DbCheckerTest extends TestCase
     public function checkUsesCheckVarsAlreadyInEnv(bool $exists, bool $installed): void
     {
         $values = [DbChecker::WPDB_EXISTS => $exists, DbChecker::WP_INSTALLED => $installed];
-        $env = \Mockery::mock(WordPressEnvBridge::class);
-        $env->allows('has')->andReturnTrue();
-        $env->allows('read')->andReturnUsing(static fn (string $name): bool => $values[$name]);
-        $env->shouldNotReceive('readMany', 'write');
+        $env = $this->factoryEnv($values);
+        $env->shouldNotReceive('write');
 
         $checker = $this->factoryChecker($env);
         $checker->check();
@@ -46,52 +45,39 @@ class DbCheckerTest extends TestCase
     #[DataProvider('provideIncompleteEnv')]
     public function incompleteEnvMarksEverythingAsMissing(array $values): void
     {
-        $env = \Mockery::mock(WordPressEnvBridge::class);
-        $env->allows('has')->andReturnFalse();
         /** @var array<string, string> $values */
-        $env->expects('readMany')->once()->andReturn($values + [
-            'DB_HOST' => 'localhost',
-            'DB_PASSWORD' => 'secret',
-            'DB_TABLE_PREFIX' => 'wp_',
-        ]);
+        $env = $this->factoryEnv($values);
         $env->expects('write')->with(DbChecker::WPDB_ENV_VALID, '');
         $env->expects('write')->with(DbChecker::WPDB_EXISTS, '');
         $env->expects('write')->with(DbChecker::WP_INSTALLED, '');
 
         $checker = $this->factoryChecker($env);
-
+        $checker->check();
         static::assertFalse($checker->dbExists());
         static::assertFalse($checker->isInstalled());
     }
 
     #[Test]
-    public function mysqlcheckFailsWithoutDb(): void
-    {
-        $env = \Mockery::mock(WordPressEnvBridge::class);
-        $env->allows('has')->andReturnFalse();
-        $env->allows('readMany')->andReturn(['DB_USER' => '', 'DB_NAME' => '']);
-        $env->allows('write');
-        $finder = \Mockery::mock(ExecutableFinder::class);
-        $finder->shouldNotReceive('find');
-        $process = \Mockery::mock(SystemProcess::class);
-        $process->shouldNotReceive('executeSilently');
-
-        static::assertFalse($this->factoryChecker($env, $process, $finder)->mysqlcheck());
-    }
-
-    #[Test]
     public function mysqlcheckFailsWhenBinaryIsNotFound(): void
     {
-        $io = new TestIo();
         $finder = \Mockery::mock(ExecutableFinder::class);
         $finder->expects('find')->with('mysqlcheck')->andReturnNull();
         $process = \Mockery::mock(SystemProcess::class);
         $process->shouldNotReceive('executeSilently');
 
-        $checker = $this->factoryExistingDbChecker(['DB_NAME' => 'wp'], $process, $finder, $io);
+        $env = $this->factoryEnv(['DB_NAME' => 'wp', 'DB_USER' => 'wp']);
+        $env->allows('write');
 
-        static::assertFalse($checker->mysqlcheck());
-        static::assertTrue($io->hasErrorThatMatches('/mysqlcheck/i'));
+        $checker = $this->factoryChecker(
+            $env,
+            $process,
+            $finder,
+            new TestIo(),
+            DbChecker::CHECK_MYSQLCHECK
+        );
+
+        static::assertFalse($checker->check());
+        static::assertMatchesRegularExpression('/mysqlcheck.+?not.+?found/i', $checker->error());
     }
 
     #[Test]
@@ -101,10 +87,16 @@ class DbCheckerTest extends TestCase
         $process = \Mockery::mock(SystemProcess::class);
         $process->expects('executeSilently')->andReturnFalse();
 
-        $checker = $this->factoryExistingDbChecker(['DB_NAME' => 'wp'], $process, null, $io);
+        $checker = $this->factoryChecker(
+            ['DB_NAME' => 'wp', 'DB_USER' => 'wp'],
+            $process,
+            null,
+            $io,
+            DbChecker::CHECK_MYSQLCHECK
+        );
 
-        static::assertFalse($checker->mysqlcheck());
-        static::assertTrue($io->hasErrorThatMatches('/fail/i'));
+        static::assertFalse($checker->check());
+        static::assertMatchesRegularExpression('/mysqlcheck.+?failed/i', $checker->error());
     }
 
     #[Test]
@@ -128,8 +120,10 @@ class DbCheckerTest extends TestCase
             'DB_USER' => 'wp_user',
             'DB_PASSWORD' => "s3cr\$t \"q'",
         ];
+        $env = $this->factoryEnv($values);
+        $env->allows('write');
 
-        static::assertTrue($this->factoryExistingDbChecker($values, $process)->mysqlcheck());
+        static::assertTrue($this->factoryChecker($env, $process)->check());
 
         /** @var array<string, string> $expected */
         $expected += ['user' => 'wp_user', 'password' => "s3cr\$t \"q'"];
@@ -159,10 +153,17 @@ class DbCheckerTest extends TestCase
             }
         );
 
-        $values = ['DB_NAME' => 'wp', 'DB_USER' => 'root'];
-        $checker = $this->factoryExistingDbChecker($values, $process);
+        $env = $this->factoryEnv(['DB_NAME' => 'wp', 'DB_USER' => 'root']);
+        $env->allows('write');
 
-        static::assertTrue($checker->mysqlcheck());
+        $checker = $this->factoryChecker(
+            $env,
+            $process,
+            null,
+            setting: DbChecker::CHECK_MYSQLCHECK
+        );
+
+        static::assertTrue($checker->check());
         /** @var array<string, string> $args */
         static::assertSame('root', $this->optionValue($command, $args, 'user'));
         static::assertNull($this->optionValue($command, $args, 'password'));
@@ -215,54 +216,68 @@ class DbCheckerTest extends TestCase
     }
 
     /**
-     * @param WordPressEnvBridge $env
+     * @param array<string, mixed> $env
      * @param SystemProcess|null $process
      * @param ExecutableFinder|null $finder
      * @param TestIo|null $io
+     * @param string|bool $setting
      * @return DbChecker
      */
     private function factoryChecker(
-        WordPressEnvBridge $env,
+        array|WordPressEnvBridge $env = [],
         ?SystemProcess $process = null,
         ?ExecutableFinder $finder = null,
-        ?TestIo $io = null
+        ?TestIo $io = null,
+        string|bool $setting = true
     ): DbChecker {
+
+        if (is_array($env)) {
+            $env = $this->factoryEnv($env);
+        }
+
+        if ($finder === null) {
+            $finder = \Mockery::mock(ExecutableFinder::class);
+            $finder->allows('find')->with('mysqlcheck')->andReturn('mysqlcheck');
+        }
 
         return new DbChecker(
             $env,
             $this->factoryIo($io),
+            $this->factoryConfig([Config::DB_CHECK => $setting]),
             $process ?? \Mockery::mock(SystemProcess::class),
-            $finder ?? \Mockery::mock(ExecutableFinder::class)
+            $finder
         );
     }
 
     /**
-     * @param array<string, string|bool> $values
+     * @param array $values
+     * @return WordPressEnvBridge&MockInterface
      */
-    private function factoryExistingDbChecker(
-        array $values,
-        SystemProcess $process,
-        ?ExecutableFinder $finder = null,
-        ?TestIo $io = null
-    ): DbChecker {
-
-        // Knowing the DB exists requires a real DB connection: the check result comes from env.
-        $values[DbChecker::WPDB_EXISTS] = true;
+    private function factoryEnv(array $values = []): WordPressEnvBridge
+    {
         $env = \Mockery::mock(WordPressEnvBridge::class);
         $env->allows('has')->andReturnUsing(
-            static fn (string $name): bool => isset($values[$name])
+            static function (string $key) use (&$values): bool {
+                return array_key_exists($key, $values);
+            }
         );
         $env->allows('read')->andReturnUsing(
-            static fn (string $name): string|bool|null => $values[$name] ?? null
+            static function (string $key) use (&$values): mixed {
+                return $values[$key] ?? null;
+            }
+        );
+        $env->allows('readMany')->andReturnUsing(
+            /** @return array<string, mixed> */
+            static function (string ...$names) use (&$values): array {
+                $many = [];
+                foreach ($names as $name) {
+                    $many[$name] = $values[$name] ?? null;
+                }
+                return $many;
+            }
         );
 
-        if ($finder === null) {
-            /** @var ExecutableFinder&MockInterface $finder */
-            $finder = \Mockery::mock(ExecutableFinder::class);
-            $finder->allows('find')->with('mysqlcheck')->andReturn('/usr/bin/mysqlcheck');
-        }
-
-        return $this->factoryChecker($env, $process, $finder, $io);
+        return $env;
     }
 
     /**

@@ -12,31 +12,49 @@ declare(strict_types=1);
 namespace WeCodeMore\WpStarter\Util;
 
 use Symfony\Component\Process\ExecutableFinder;
+use WeCodeMore\WpStarter\Config\Config;
 use WeCodeMore\WpStarter\Env\WordPressEnvBridge;
 use WeCodeMore\WpStarter\Io\Io;
 
 /**
  * Check status of WP DB and set two constants holding status for DB found and WP installed.
+ *
+ * @phpstan-type EnvValues = array{
+ *       "DB_HOST": non-empty-string,
+ *       "DB_NAME": non-empty-string,
+ *       "DB_USER": non-empty-string,
+ *       "DB_PASSWORD": string,
+ *       "DB_TABLE_PREFIX": non-empty-string
+ *  }
  */
 class DbChecker
 {
     public const WP_INSTALLED = 'WP_INSTALLED';
     public const WPDB_EXISTS = 'WPDB_EXISTS';
     public const WPDB_ENV_VALID = 'WPDB_ENV_VALID';
-    public const HEALTH_CHECK = 'health';
+    public const CHECK_MYSQLCHECK = 'health';
+    public const CHECK_MYSQLI = 'mysqli';
+    public const CHECK_AUTO = 'auto';
 
+    /** @var EnvValues  */
+    private readonly array $environment;
     private bool|null $exists = null;
     private bool|null $installed = null;
+
+    private string $error = '';
+    private string $success = '';
 
     /**
      * @param WordPressEnvBridge $env
      * @param Io $io
+     * @param Config $config
      * @param SystemProcess $process
      * @param ExecutableFinder $finder
      */
     public function __construct(
         private readonly WordPressEnvBridge $env,
         private readonly Io $io,
+        private readonly Config $config,
         private readonly SystemProcess $process,
         private readonly ExecutableFinder $finder
     ) {
@@ -47,11 +65,11 @@ class DbChecker
      */
     public function dbExists(): bool
     {
-        if (!is_bool($this->exists)) {
-            $this->check();
+        if ($this->exists === null) {
+            $this->ensureChecked();
         }
 
-        return (bool) $this->exists;
+        return $this->exists ?? false;
     }
 
     /**
@@ -59,11 +77,11 @@ class DbChecker
      */
     public function isInstalled(): bool
     {
-        if (!is_bool($this->installed)) {
-            $this->check();
+        if ($this->installed === null) {
+            $this->ensureChecked();
         }
 
-        return (bool) $this->installed;
+        return $this->installed ?? false;
     }
 
     /**
@@ -71,94 +89,147 @@ class DbChecker
      */
     public function isEnvValid(): bool
     {
-        $this->check();
+        if (!$this->env->has(self::WPDB_ENV_VALID)) {
+            $this->ensureChecked();
+        }
 
         return (bool) $this->env->read(self::WPDB_ENV_VALID);
     }
 
     /**
-     * @return void
+     * @return string
      */
-    public function check(): void
+    public function success(): string
     {
-        if ($this->hasCheckVars()) {
+        if ($this->exists === null) {
+            $this->ensureChecked();
+        }
+
+        return $this->success;
+    }
+
+    /**
+     * @return string
+     */
+    public function error(): string
+    {
+        if ($this->error === '') {
+            $this->ensureChecked();
+        }
+
+        return $this->error;
+    }
+
+    /**
+     * @return bool
+     *
+     * @phpstan-assert-if-true bool $this->exists
+     * @phpstan-assert-if-true bool $this->installed
+     */
+    public function hasChecked(): bool
+    {
+        if (
+            $this->env->has(self::WPDB_EXISTS)
+            || $this->env->has(self::WPDB_ENV_VALID)
+            || $this->env->has(self::WP_INSTALLED)
+        ) {
             $this->exists = (bool) $this->env->read(self::WPDB_EXISTS);
             $this->installed = (bool) $this->env->read(self::WP_INSTALLED);
 
-            return;
+            return true;
         }
 
-        /** @var array<string, string> $env */
-        $env = $this->env->readMany(
-            'DB_HOST',
-            'DB_USER',
-            'DB_NAME',
-            'DB_PASSWORD',
-            'DB_TABLE_PREFIX'
-        );
-
-        if ((($env['DB_USER'] ?? '') === '') || (($env['DB_NAME'] ?? '') === '')) {
-            $this->write('Environment not ready, DB status can\'t be checked.', error: true);
-            $this->setupEnv(false, false, false);
-
-            return;
-        }
-
-        if (($env['DB_HOST'] ?? '') === '') {
-            $env['DB_HOST'] = 'localhost';
-        }
-
-        if (($env['DB_TABLE_PREFIX'] ?? '') === '') {
-            $env['DB_TABLE_PREFIX'] = 'wp_';
-        }
-
-        [$connected, $dbExists, $wpInstalled] = $this->tryConnection(
-            $env['DB_HOST'],
-            $env['DB_NAME'],
-            $env['DB_TABLE_PREFIX'],
-            $env['DB_USER'],
-            $env['DB_PASSWORD'] ?: ''
-        );
-
-        $this->setupEnv($connected, $dbExists, $wpInstalled);
-
-        match (true) {
-            !$connected => $this->write('Could not connect to DB server.', error: true),
-            $wpInstalled => $this->write('DB found and WordPress looks installed.'),
-            $dbExists => $this->write('DB found, but WordPress looks not installed.'),
-            default => $this->write('DB not found.', error: true),
-        };
+        return false;
     }
 
     /**
      * @return bool
      */
-    public function mysqlcheck(): bool
+    public function check(): bool
     {
-        if (!$this->dbExists()) {
+        if ($this->hasChecked()) {
+            return $this->exists || $this->installed;
+        }
+
+        /** @var self::CHECK_*|bool $config */
+        $config = $this->config->get(Config::DB_CHECK)->unwrapOrFallback(false);
+        if ($config === false) {
             return false;
         }
 
+        try {
+            $env = $this->readEnvironment();
+        } catch (\Throwable $throwable) {
+            $this->error = $throwable->getMessage();
+            $this->setupEnv(false, false, false);
+
+            return false;
+        }
+
+        return match ($config) {
+            self::CHECK_MYSQLCHECK => $this->mysqlcheck($env),
+            self::CHECK_MYSQLI => $this->mysqliCheck($env),
+            default => $this->mysqlcheck($env, fallback: true),
+        };
+    }
+
+    /**
+     * @param EnvValues $env
+     * @return bool
+     */
+    private function mysqliCheck(array $env): bool
+    {
+        [$connected, $dbExists, $wpInstalled] = $this->tryConnection(
+            $env['DB_HOST'],
+            $env['DB_NAME'],
+            $env['DB_TABLE_PREFIX'],
+            $env['DB_USER'],
+            $env['DB_PASSWORD']
+        );
+
+        $this->setupEnv($connected, $dbExists, $wpInstalled);
+
+        [$success, $error] = match (true) {
+            !$connected => ['', $this->error],
+            $wpInstalled => ['DB found and WordPress looks installed.', ''],
+            $dbExists => ['DB found, but WordPress looks not installed.', ''],
+            default => ['', 'DB not found.'],
+        };
+
+        $this->success = $success;
+        $this->error = $error;
+
+        return ($connected && ($wpInstalled || $dbExists));
+    }
+
+    /**
+     * @param EnvValues $env
+     * @param bool $fallback
+     * @return bool
+     */
+    private function mysqlcheck(array $env, bool $fallback = false): bool
+    {
         $checker = $this->finder->find('mysqlcheck') ?? '';
         if ($checker === '') {
-            $this->io->writeError('- [WPDB Check] mysqlcheck not found, can not check DB health.');
+            if (!$fallback) {
+                $this->error = 'mysqlcheck not found, can not check DB health.';
 
-            return false;
+                return false;
+            }
+
+            return $this->mysqliCheck($env);
         }
 
-        [$host, $port, $socket] = $this->parseHost($this->readString('DB_HOST'));
-        $user = $this->readString('DB_USER');
-        $password = $this->readString('DB_PASSWORD');
-
-        $args = ['WPS_DBCHECK_NAME' => $this->readString('DB_NAME')];
+        [$host, $port, $socket] = $this->parseHost($env['DB_HOST']);
+        $args = ['WPS_DBCHECK_NAME' => $env['DB_NAME']];
         $command = $checker . ' --no-defaults "${:WPS_DBCHECK_NAME}" --check'
             . ' --default-character-set=utf8';
         $options = [
             'host' => $host,
             'port' => ($port === null) ? null : (string) $port,
             'socket' => $socket,
-            'user' => $user,
-            'password' => $password,
+            'user' => $env['DB_USER'],
+            'password' => $env['DB_PASSWORD'],
         ];
         foreach ($options as $option => $value) {
             if (($value === null) || ($value === '')) {
@@ -170,13 +241,33 @@ class DbChecker
         }
 
         $this->io->writeCommentIfVerbose('- Checking database via mysqlcheck...');
-        $ok = $this->process->executeSilently($command, null, $args);
+        if ($this->process->executeSilently($command, null, $args)) {
+            $this->success = 'Database status is OK';
+            $this->exists = true;
+            $this->setupEnv(true, true, false);
 
-        $ok
-            ? $this->write('Database tables are OK')
-            : $this->io->writeError('[WPDB Check] Database health check via mysqlcheck failed.');
+            return true;
+        }
 
-        return $ok;
+        $this->error = 'Database health check via mysqlcheck failed.';
+
+        return false;
+    }
+
+    /**
+     * @return void
+     */
+    private function ensureChecked(): void
+    {
+        if ($this->hasChecked()) {
+            return;
+        }
+
+        try {
+            $this->mysqliCheck($this->readEnvironment());
+        } catch (\Throwable) {
+            // do nothing
+        }
     }
 
     /**
@@ -222,33 +313,6 @@ class DbChecker
     }
 
     /**
-     * @param string $line
-     * @param bool $verbose
-     * @param bool $error
-     * @return void
-     */
-    private function write(string $line, bool $verbose = false, bool $error = false): void
-    {
-        $params = $error ? '<fg=bright-yellow>[NO]</>' : '<info>[OK]</info>';
-        $template = "- %s WPDB Check: <comment>%s</comment>";
-
-        $verbose
-            ? $this->io->writeIfVerbose(sprintf($template, $params, $line), $error)
-            : $this->io->write(sprintf($template, $params, $line), $error);
-    }
-
-    /**
-     * @param string $name
-     * @return string
-     */
-    private function readString(string $name): string
-    {
-        $value = $this->env->read($name);
-
-        return is_scalar($value) ? (string) $value : '';
-    }
-
-    /**
      * @param string $host
      * @param string $dbName
      * @param string $dbPrefix
@@ -273,12 +337,15 @@ class DbChecker
             if (str_contains($host, ':')) {
                 $host = "[{$host}]"; // IPv6
             }
+
+            $this->io->writeCommentIfVerbose('- Trying database connection via mysqli_connect...');
             $db = @\mysqli_connect($host, $user, $password ?: '', null, $port, $socket);
 
             if (($db === false) || ($db->connect_errno !== 0)) {
                 if ($db !== false) {
                     \mysqli_close($db);
                 }
+                $this->error = 'Could not connect to the DB.';
 
                 return [false, false, false];
             }
@@ -293,19 +360,45 @@ class DbChecker
 
             return [$connected, $dbExists, $wpInstalled];
         } catch (\Throwable $exception) {
-            $this->write($exception->getMessage(), true);
+            $this->error = 'Could not connect to the DB: ' . $exception->getMessage();
 
             return [$connected, $dbExists, $wpInstalled];
         }
     }
 
     /**
-     * @return bool
+     * @return EnvValues
      */
-    private function hasCheckVars(): bool
+    private function readEnvironment(): array
     {
-        return $this->env->has(self::WPDB_ENV_VALID)
-            || $this->env->has(self::WPDB_EXISTS)
-            || $this->env->has(self::WP_INSTALLED);
+        if (isset($this->environment)) {
+            return $this->environment;
+        }
+
+        $keys = [
+            'DB_HOST' => 'localhost',
+            'DB_USER' => '',
+            'DB_NAME' => '',
+            'DB_PASSWORD' => '',
+            'DB_TABLE_PREFIX' => 'wp_',
+        ];
+
+        $valid = [];
+        foreach ($keys as $key => $default) {
+            $envValue = $this->env->read($key);
+            $value = is_scalar($envValue) ? (string) $envValue : null;
+            if (($value ?? '') === '') {
+                $value = $default;
+            }
+            $valid[$key] = $value;
+        }
+
+        if (($valid['DB_USER'] === '') || ($valid['DB_NAME'] === '')) {
+            throw new \Error('Environment not ready, DB status can\'t be checked.');
+        }
+
+        $this->environment = $valid;
+
+        return $valid;
     }
 }
